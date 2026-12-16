@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BrewNear</title>
+<meta name="claude:search" content="A clickable prototype of a professional social app for people working in nearby office towers. It has a photo feed of work-life posts, nearby communities to join, a radar and list of professionals with profile pictures and distance, full profiles with social links, ask-for-coffee requests and chat. Looks like a shipped phone app in cream, espresso brown and warm orange, a mix of a professional network and a photo-sharing app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#efe7de,#0f0a07);--app:light-dark(#faf6f0,#18110d);--card:light-dark(#ffffff,#211812);--ink:light-dark(#2b1d16,#f6ede4);--mut:light-dark(#7a6a5f,#b3a295);--line:light-dark(#ece2d7,#33261e);--esp:#2b1d16;--cream:#faf6f0;--acc:#e07a2e;--acc2:light-dark(#fcebdc,#3a2415);--ok:#1f8f63}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+img{max-width:100%;display:block}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:clamp(20px,4vw,56px);max-width:1180px;margin:0 auto;padding:clamp(16px,3vw,40px) max(16px,4vw);align-items:start}
+.side h1{font-size:clamp(32px,4.2vw,48px);line-height:1.05;margin:18px 0 14px;font-weight:800;letter-spacing:-.02em}
+.side>p{color:var(--mut);max-width:60ch;margin:0 0 14px}
+.wm{height:44px;width:auto}
+.feat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:22px 0}
+.feat div{background:var(--card);border-radius:16px;padding:14px 16px;border:1px solid var(--line)}
+.feat strong{display:block;font-size:16px}.feat span{color:var(--mut);font-size:14px}
+.real{background:var(--esp);color:var(--cream);border-radius:16px;padding:16px 18px;font-size:15px}
+.real h2{margin:0 0 8px;font-size:18px}.real ul{margin:0;padding-left:18px}.real li{margin:4px 0}
+.note{font-size:13px;color:var(--mut);margin:10px 0 0}
+/* phone */
+.phone{background:var(--app);border-radius:32px;box-shadow:0 30px 70px -30px rgba(43,29,22,.5),0 0 0 1px var(--line);overflow:hidden;height:min(880px,calc(100vh - 40px));min-height:640px;position:sticky;top:20px}
+.frame{position:relative;display:flex;flex-direction:column;height:100%}
+.top{background:var(--esp);color:var(--cream);padding:14px 16px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.brand{display:flex;align-items:center;gap:8px}
+.brand svg{width:34px;height:34px;background:var(--cream);border-radius:10px}
+.top h2{margin:0;font-size:19px;font-weight:800;line-height:1.1}
+.loc{font-size:12px;opacity:.85;display:flex;align-items:center;gap:6px}
+.loc i{width:7px;height:7px;border-radius:50%;background:var(--acc);display:inline-block;box-shadow:0 0 0 3px rgba(224,122,46,.3)}
+.vis{border:0;border-radius:999px;padding:7px 12px;background:rgba(250,246,240,.12);color:var(--cream);font-size:13px;font-weight:700;min-height:36px}
+.vis.on{background:var(--acc);color:#fff}
+main{flex:1;overflow-y:auto;overscroll-behavior:contain}
+nav{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:var(--card)}
+nav button{border:0;background:none;padding:8px 2px 10px;font-size:11px;font-weight:700;color:var(--mut);display:grid;justify-items:center;gap:2px;min-height:58px;position:relative}
+nav button svg{width:22px;height:22px}
+nav button.cur{color:var(--acc)}
+.badge{position:absolute;top:5px;left:calc(50% + 6px);background:var(--acc);color:#fff;border-radius:999px;font-size:11px;padding:0 6px;line-height:18px}
+.pad{padding:12px 14px 22px}
+.pp{display:inline-block;border-radius:50%;overflow:hidden;flex:none;background:var(--acc2)}
+.pp svg,.pp img{width:100%;height:100%;object-fit:cover;display:block}
+.pp.ring{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--acc)}
+.lnk{border:0;background:none;padding:0;text-align:left;cursor:pointer}
+/* stories row */
+.stories{display:flex;gap:12px;overflow-x:auto;padding:14px 14px 6px;scrollbar-width:none}
+.stories button{flex:none;border:0;background:none;display:grid;justify-items:center;gap:4px;width:66px;font-size:12px;font-weight:600;color:var(--ink);padding:4px 0}
+.stories small{color:var(--mut);font-size:11px;font-weight:500;margin-top:-4px}
+.stories span.nm{max-width:66px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* composer + post */
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px}
+.comp{padding:12px;display:grid;gap:10px;margin:8px 14px 4px}
+.comp .row{display:flex;gap:10px;align-items:flex-start}
+.comp textarea{flex:1;border:0;background:none;resize:none;font-size:16px;padding:8px 0;min-height:44px;outline:none}
+.comp .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.comp select{border:1px solid var(--line);border-radius:999px;padding:7px 10px;background:var(--app);font-size:14px;min-height:38px;max-width:190px}
+.fbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:600;min-height:38px;cursor:pointer;background:var(--app)}
+.fbtn svg{width:18px;height:18px}
+.prev{position:relative}.prev img{border-radius:12px;max-height:200px;width:100%;object-fit:cover}
+.prev button{position:absolute;top:6px;right:6px;border:0;border-radius:50%;width:32px;height:32px;background:rgba(0,0,0,.6);color:#fff}
+.seg{display:flex;gap:6px;padding:10px 14px 2px}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 13px;font-size:14px;font-weight:700;min-height:38px;color:var(--ink)}
+.chip.cur{background:var(--esp);color:var(--cream);border-color:var(--esp)}
+.post{margin:10px 14px;overflow:hidden}
+.ph{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 12px 8px}
+.ph b{display:block;font-size:15px;line-height:1.25}
+.ph .s{font-size:12.5px;color:var(--mut);line-height:1.35}
+.tag{font-size:12px;font-weight:700;color:var(--acc);background:var(--acc2);border-radius:999px;padding:3px 9px;border:0}
+.post p{margin:0;padding:0 14px 10px;font-size:15px;white-space:pre-wrap}
+.post .img svg,.post .img img{width:100%;height:auto;display:block;aspect-ratio:400/260;object-fit:cover}
+.pa{display:flex;gap:4px;padding:6px 8px;border-top:1px solid var(--line)}
+.pa button{flex:1;border:0;background:none;border-radius:10px;padding:8px 4px;font-size:13.5px;font-weight:700;color:var(--mut);display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px}
+.pa button svg{width:19px;height:19px}
+.pa button.on{color:var(--acc)}
+.pa button:hover{background:var(--acc2)}
+.cm{padding:0 14px 10px;display:grid;gap:6px}
+.cm div{font-size:14px;background:var(--app);border-radius:12px;padding:6px 10px}
+.cm div b{font-size:13px}
+.cmf{display:flex;gap:6px;padding:0 12px 12px}
+.cmf input{flex:1;border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:var(--app);font-size:16px;min-height:40px}
+.cmf button{border:0;background:none;color:var(--acc);font-weight:800;padding:0 8px;min-height:40px}
+/* radar + people */
+.radar{background:var(--esp);padding:0 10px 12px}
+.radar svg{width:100%;height:auto;display:block}
+.filters{display:flex;gap:8px;overflow-x:auto;padding:12px 14px 4px;scrollbar-width:none}
+.rng{display:flex;align-items:center;gap:10px;padding:8px 14px 0;font-size:14px;color:var(--mut)}
+.rng input{flex:1;accent-color:var(--acc)}
+.person{display:grid;grid-template-columns:60px minmax(0,1fr);gap:12px;padding:14px;margin:10px 14px 0}
+.person h3{margin:0;font-size:16.5px;line-height:1.25}
+.d{font-size:14px;color:var(--mut)}
+.d b{color:var(--ink);font-weight:700}
+.meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--mut);margin:3px 0 8px}
+.dist{font-weight:800;color:var(--acc)}
+.soc{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.soc a,.soc span{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:4px 10px 4px 5px;border-radius:999px;background:var(--app);border:1px solid var(--line);color:var(--ink);text-decoration:none}
+.soc i{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;color:#fff;font-style:normal;font-size:11px;font-weight:800}
+.soc .lock{border-style:dashed;color:var(--mut);padding:4px 10px}
+.btn{border:0;border-radius:12px;padding:10px 16px;font-weight:700;font-size:15px;min-height:44px;background:var(--acc);color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.ghost{background:var(--acc2);color:var(--ink)}
+.btn.dark{background:var(--esp);color:var(--cream)}
+.btn.sm{min-height:38px;padding:7px 13px;font-size:14px}
+.btn:disabled{opacity:.6;cursor:default}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.empty{text-align:center;color:var(--mut);padding:36px 20px}
+h4{margin:18px 0 6px;font-size:14px;color:var(--ink);font-weight:800}
+.pill{font-size:12px;font-weight:700;border-radius:999px;padding:3px 9px;display:inline-block;vertical-align:middle}
+.pill.wait{background:var(--acc2);color:var(--acc)}.pill.ok{background:rgba(31,143,99,.14);color:var(--ok)}.pill.no{background:var(--line);color:var(--mut)}
+.ask{background:var(--acc2);border-radius:12px;padding:10px 12px;font-size:14px;margin:6px 0 10px}
+/* profile page */
+.sub{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:2}
+.sub b{font-size:16px}
+.back{border:0;background:none;font-size:26px;line-height:1;min-width:44px;min-height:44px;color:var(--ink)}
+.cover{height:110px;position:relative;overflow:hidden}
+.cover svg{width:100%;height:100%;display:block}
+.prof{padding:0 16px 8px;margin-top:-46px;position:relative}
+.prof .pp{box-shadow:0 0 0 4px var(--app)}
+.prof h2{margin:8px 0 0;font-size:24px;line-height:1.15}
+.stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.stat div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}
+.stat b{display:block;font-size:20px;line-height:1.1}
+.stat span{font-size:12px;color:var(--mut)}
+.near{display:flex;gap:10px;align-items:center;background:var(--esp);color:var(--cream);border-radius:16px;padding:12px 14px;margin:12px 0}
+.near b{font-size:22px;color:var(--acc);line-height:1}
+.near span{font-size:13px;opacity:.85}
+.xp{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.xp i{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-style:normal;font-weight:800;color:#fff}
+.skills{display:flex;gap:6px;flex-wrap:wrap}
+.skills span{font-size:13px;font-weight:600;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 11px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.grid3 button{border:0;padding:0;aspect-ratio:1;overflow:hidden;border-radius:8px;background:var(--line)}
+.grid3 svg,.grid3 img{width:100%;height:100%;object-fit:cover;display:block}
+/* communities */
+.cc{margin:10px 14px 0;overflow:hidden}
+.cc .ban{height:70px;position:relative}
+.cc .ban svg{width:100%;height:100%;display:block}
+.cc .in{padding:10px 14px 14px;display:grid;gap:6px}
+.cc h3{margin:0;font-size:16.5px}
+.stack{display:flex;align-items:center}
+.stack .pp{box-shadow:0 0 0 2px var(--card);margin-right:-8px}
+.stack em{font-style:normal;font-size:13px;color:var(--mut);margin-left:16px}
+.row2{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.mine{display:flex;gap:8px;overflow-x:auto;padding:12px 14px 2px;scrollbar-width:none}
+/* chat */
+.msgs{display:flex;flex-direction:column;gap:8px;padding:14px;flex:1}
+.m{max-width:80%;padding:9px 13px;border-radius:16px;font-size:15px;background:var(--card);border:1px solid var(--line)}
+.m.me{align-self:flex-end;background:var(--esp);color:var(--cream);border-color:var(--esp)}
+.m small{display:block;font-size:11px;opacity:.65;margin-top:2px}
+.sys{align-self:center;font-size:12px;color:var(--mut);text-align:center}
+.compose{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--card);position:sticky;bottom:0}
+.compose input{flex:1;border:1px solid var(--line);border-radius:999px;padding:10px 14px;background:var(--app);font-size:16px}
+.thread{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 2px;border:0;border-bottom:1px solid var(--line);width:100%;background:none;text-align:left}
+.thread p{margin:0;color:var(--mut);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* forms */
+label{display:block;font-size:14px;font-weight:700;margin:12px 0 4px}
+.inp{width:100%;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);font-size:16px;min-height:44px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.sw input{width:22px;height:22px;accent-color:var(--acc)}
+.sheet{position:absolute;inset:0;background:rgba(20,12,8,.55);display:flex;align-items:flex-end;z-index:5}
+.sheet>div{background:var(--app);width:100%;border-radius:22px 22px 0 0;padding:18px 16px 20px;max-height:92%;overflow-y:auto}
+.sheet h3{margin:0 0 4px;font-size:20px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.opt{border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:10px;text-align:left;font-weight:800;font-size:15px;min-height:56px}
+.opt small{display:block;font-weight:500;color:var(--mut);font-size:12px}
+.opt.cur{border-color:var(--acc);background:var(--acc2)}
+.toast{position:absolute;left:16px;right:16px;bottom:74px;background:var(--esp);color:var(--cream);padding:12px 14px;border-radius:14px;font-size:14px;font-weight:600;z-index:6;transition:opacity .3s}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}.phone{position:relative;top:0;height:86vh}.side{order:2}}
+@media(max-width:420px){.feat{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@keyframes pulse{0%{r:6;opacity:.9}100%{r:26;opacity:0}}
+.ping{animation:pulse 2s infinite}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="side">
+    <svg class="wm" viewBox="20 20 413 90" role="img" aria-label="BrewNear"><g transform="translate(0 -6)"><path d="M51.3 46.3A8 8 0 0 1 62.7 46.3M44.3 39.3A18 18 0 0 1 69.7 39.3M37.2 32.2A28 28 0 0 1 76.8 32.2" stroke="#E07A2E" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M34 58H80V70C80 84 70 92 57 92C44 92 34 84 34 70Z" fill="var(--ink)"/><path d="M80 62C92 62 92 80 80 80" stroke="var(--ink)" stroke-width="6" fill="none"/><path d="M28 100H86" stroke="var(--ink)" stroke-width="6" stroke-linecap="round"/></g><path d="M114.2 84H133.9C144.4 84 149.9 78.5 149.9 71.2C149.9 64.3 144.9 60.1 139.7 59.9V59.4C144.5 58.3 148.1 54.9 148.1 49.4C148.1 42.4 142.9 37.4 132.7 37.4H114.2ZM123.8 76.2V63.5H132.3C137 63.5 140.1 66.3 140.1 70.3C140.1 73.8 137.6 76.2 132 76.2ZM123.8 57V45.2H131.5C135.9 45.2 138.4 47.5 138.4 50.9C138.4 54.7 135.4 57 131.3 57Z M156.3 84H165.7V64.1C165.7 59.8 168.9 56.8 173.2 56.8C174.6 56.8 176.4 57 177.3 57.3V48.9C176.4 48.7 175.2 48.6 174.2 48.6C170.3 48.6 167.1 50.8 165.8 55.2H165.4V49.1H156.3Z M198.2 84.7C206.3 84.7 211.9 80.9 213.6 75.1L205.1 73.5C204.1 76.2 201.6 77.6 198.3 77.6C193.6 77.6 190.4 74.7 190.2 69H214.1V66.3C214.1 54.4 206.8 48.6 197.7 48.6C187.5 48.6 180.9 55.9 180.9 66.7C180.9 77.8 187.5 84.7 198.2 84.7ZM190.3 63.1C190.7 58.8 193.3 55.7 197.8 55.7C202.2 55.7 204.6 58.5 205.1 63.1Z M227.8 84H237.3L241.2 70.5C242.1 67.6 242.9 63.6 243.7 59.9C244.5 63.6 245.3 67.6 246.2 70.5L250.1 84H259.6L270 49.1H260L257 62C256.1 65.9 255.1 70.3 254.2 75.5C253.2 70.3 252.1 65.9 251.2 62L248.1 49.1H239.4L236.3 62C235.3 65.9 234.2 70.4 233.2 75.5C232.3 70.3 231.2 65.9 230.4 62L227.3 49.1H217.5Z" fill="var(--ink)"/><path d="M275.2 84H284.9V62.6C284.9 59.8 284.6 54.8 284.3 49.2C287.2 55 288.9 58.4 291.5 62.6L304.8 84H315.5V37.4H305.8V59.8C305.8 62.8 306 67.8 306.3 72.4C304.3 67.6 302.3 64 300.5 61L285.8 37.4H275.2Z M339.5 84.7C347.6 84.7 353.2 80.9 354.9 75.1L346.4 73.5C345.4 76.2 342.9 77.6 339.7 77.6C334.9 77.6 331.8 74.7 331.5 69H355.4V66.3C355.4 54.4 348.2 48.6 339 48.6C328.8 48.6 322.3 55.9 322.3 66.7C322.3 77.8 328.8 84.7 339.5 84.7ZM331.6 63.1C332 58.8 334.7 55.7 339.1 55.7C343.5 55.7 345.9 58.5 346.4 63.1Z M371.6 84.7C376.8 84.7 380.1 82.4 381.8 79.2H382.1V84H391V60.5C391 52 383.7 48.6 376.2 48.6C368.4 48.6 362.8 52.1 361 58.2L369.6 59.6C370.3 57.3 372.5 55.6 376.2 55.6C379.7 55.6 381.6 57.3 381.6 60.2V60.4C381.6 62.7 379.2 62.9 373.2 63.5C366.3 64.2 360 66.4 360 74.2C360 81.1 364.9 84.7 371.6 84.7ZM374.3 78.1C371.2 78.1 369 76.7 369 74C369 71.2 371.3 69.8 374.8 69.3C376.8 69 380.5 68.5 381.7 67.7V71.5C381.7 75.2 378.6 78.1 374.3 78.1Z M399 84H408.4V64.1C408.4 59.8 411.5 56.8 415.8 56.8C417.2 56.8 419.1 57 419.9 57.3V48.9C419.1 48.7 417.8 48.6 416.9 48.6C412.9 48.6 409.7 50.8 408.4 55.2H408.1V49.1H399Z" fill="#E07A2E"/></svg>
+    <h1>Your office neighbours, finally on one feed</h1>
+    <p>A professional network for the towers around you. Share your work life, join communities in your building, see who is nearby with their photo and distance, and ask for a coffee instead of sending a friend request.</p>
+    <div class="feat">
+      <div><strong>Feed</strong><span>Photos and updates from people in nearby offices, with likes and comments.</span></div>
+      <div><strong>Communities</strong><span>Founders circles, lunch walkers, tech talks, all within walking distance.</span></div>
+      <div><strong>Nearby</strong><span>Radar and list with profile pictures and how far each person is.</span></div>
+      <div><strong>Coffee, then chat</strong><span>Chat unlocks only when the other person accepts your coffee.</span></div>
+    </div>
+    <div class="real">
+      <h2>To make this a real app</h2>
+      <ul>
+        <li>Mobile app in React Native or Flutter for Android and iOS together.</li>
+        <li>Firebase or Supabase for accounts, photo storage, feed, communities and real-time chat.</li>
+        <li>Location matched at building level only, plus LinkedIn or work email check so only verified professionals join.</li>
+        <li>Report, block, post moderation and an invisible mode from day one.</li>
+      </ul>
+    </div>
+    <p class="note">Clickable prototype. Every person, post and community in it is a made-up sample, and their replies are simulated. What you post, join and type is kept only in this browser.</p>
+  </section>
+
+  <div class="phone">
+    <div class="frame" id="frame">
+      <div class="top">
+        <div class="brand"><svg viewBox="20 20 80 90" aria-hidden="true"><g transform="translate(0 -6)"><path d="M51.3 46.3A8 8 0 0 1 62.7 46.3M44.3 39.3A18 18 0 0 1 69.7 39.3M37.2 32.2A28 28 0 0 1 76.8 32.2" stroke="#E07A2E" stroke-width="6" stroke-linecap="round" fill="none"/><path d="M34 58H80V70C80 84 70 92 57 92C44 92 34 84 34 70Z" fill="#2B1D16"/><path d="M80 62C92 62 92 80 80 80" stroke="#2B1D16" stroke-width="6" fill="none"/><path d="M28 100H86" stroke="#2B1D16" stroke-width="6" stroke-linecap="round"/></g></svg>
+          <div><h2 id="ttl">BrewNear</h2><div class="loc"><i></i><span id="myb">Vista Business Tower</span></div></div></div>
+        <button class="vis on" id="vis" aria-pressed="true">Visible</button>
+      </div>
+      <main id="view"></main>
+      <nav id="nav">
+        <button data-t="feed" class="cur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10l8-6 8 6v10H4z"/><path d="M10 20v-6h4v6"/></svg>Feed</button>
+        <button data-t="near"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Nearby</button>
+        <button data-t="comm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2 20c1-3.5 3.3-5 6-5s5 1.5 6 5M12 16.5c1-1 2.4-1.5 4-1.5 2.7 0 5 1.5 6 5"/></svg>Communities</button>
+        <button data-t="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M9 3v3M12 3v3"/></svg>Coffee</button>
+        <button data-t="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Profile</button>
+      </nav>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const NET={li:['LinkedIn','#0a66c2','in'],ig:['Instagram','#d62976','IG'],fb:['Facebook','#1877f2','f'],yt:['YouTube','#e00000','▶']};
+const URL_={ig:'instagram.com/',li:'linkedin.com/in/',fb:'facebook.com/',yt:'youtube.com/@'};
+const KINDS=[['coffee','Coffee','15 min, nearby café'],['chai','Chai','Tapri break'],['lunch','Lunch','45 min'],['walk','Walk','10 min stroll']];
+const SLOTS=['Today 4:30 PM','Today 6:00 PM','Tomorrow 11:00 AM','Tomorrow 1:00 PM'];
+const ROLES=['All','Founder','Engineering','Product','Sales','Design','HR','Finance'];
+const B=[['Vista Business Tower',0],['Skyline Plaza',140],['Orion Business Park',320],['Cyber Hub Block C',520],['Galaxy Park Tower B',780]];
+const SKIN=['#f1c7a3','#d9a27a','#b87a52','#8d5a3b','#e8b48f'];
+const HAIRC=['#1d1410','#3b2419','#5a3a24','#121212','#6b4a35'];
+const SHIRT=['#2b4c7e','#e07a2e','#2b1d16','#3f7d6b','#7a3e5d','#4b5563','#a0522d','#1f5f8b'];
+const BG=['#fcebdc','#e5eef7','#efe3f2','#e3f1ea','#f7e7d3','#ece7e1'];
+// name, designation, role type, company, building, socials, bio, [skin,hair,hairColor,glasses,shirt], skills, past
+const P=[
+ ['Riya Malhotra','Product Manager','Product','Finlo Payments',0,{li:'riyam',ig:'riya.builds'},'Building payments for small shops. Fintech, user research and weekend treks.',[0,'long',1,0,0],['Product strategy','User research','Fintech'],['Associate PM, Paytrail']],
+ ['Arjun Mehta','Co-founder & CEO','Founder','Kraftly',1,{li:'arjunmehta',ig:'arjun.kraftly',yt:'KraftlyTV',fb:'arjun.m'},'Bootstrapping a D2C home decor brand. Happy to swap notes on hiring and fundraising.',[1,'short',0,0,2],['D2C','Fundraising','Brand building'],['Category lead, ShopKart']],
+ ['Sneha Iyer','Senior Software Engineer','Engineering','CloudNest',1,{li:'snehaiyer',ig:'sneha.codes'},'Backend and Kubernetes. Badminton after 7, always looking for a doubles partner.',[2,'bun',0,1,3],['Go','Kubernetes','System design'],['SDE 2, ByteForge']],
+ ['Kabir Singh','Regional Sales Head','Sales','Brightline Insurance',2,{li:'kabirsingh',fb:'kabir.s'},'B2B sales across North India. Always up for chai and a good story.',[3,'short',3,0,7],['Enterprise sales','Team building','Negotiation'],['Sales manager, SecureLife']],
+ ['Ananya Rao','UX Designer','Design','Pixelmint Studio',0,{li:'ananyarao',ig:'ananya.draws',yt:'AnanyaDesigns'},'Design systems and portfolio reviews. Ask me about Figma tricks.',[4,'long',2,0,4],['Figma','Design systems','Prototyping'],['Visual designer, Adhoc Labs']],
+ ['Vikram Bansal','Finance Controller','Finance','Northstar Logistics',3,{li:'vikrambansal'},'Startup finance, CA by training. Can help with your first budget model.',[1,'side',4,1,5],['FP&A','Taxation','Fundraising prep'],['Senior associate, KPM & Co']],
+ ['Meera Kapoor','HR Business Partner','HR','Talentra',2,{li:'meerakapoor',ig:'meera.k'},'Hiring and career chats. Open to referrals for good people.',[0,'bun',4,0,1],['Hiring','Culture','Career coaching'],['Talent lead, Workwise']],
+ ['Rohan Das','Founder','Founder','Stackpe',4,{li:'rohandas',yt:'RohanBuilds',ig:'rohan.das'},'AI tools for small businesses. Looking for a technical co-founder.',[2,'side',1,0,6],['AI products','Go-to-market','No-code'],['Product lead, Zestly']],
+ ['Pooja Nair','Data Scientist','Engineering','CloudNest',1,{li:'poojanair'},'ML in production and open source. Sunday cricket captain.',[3,'long',0,1,3],['Python','Machine learning','MLOps'],['Analyst, DataMint']],
+ ['Harsh Vardhan','Product Designer','Design','Kraftly',1,{li:'harshv',ig:'harsh.ui'},'Motion design and coffee snob. Will rate your café picks.',[4,'short',2,0,0],['Motion','UI design','Branding'],['Designer, Loop Studio']],
+].map((p,i)=>({id:'p'+i,name:p[0],role:p[1],cat:p[2],co:p[3],b:p[4],soc:p[5],bio:p[6],look:p[7],skills:p[8],past:p[9],floor:3+((i*7)%18),lock:i%3==2,conn:40+((i*97)%380)}));
+P.forEach((p,i)=>{p.dist=Math.max(40,B[p.b][1]+20+((i*53)%90));p.ang=(i*137)%360});
+const C=[
+ ['c0','Vista Tower Founders Circle',0,'Founder','First Friday breakfast for founders in Vista Business Tower and its neighbours.','1st Friday, 9 AM, ground floor café',48,['p1','p7','p0'],'stage'],
+ ['c1','Product and Design Folks',0,'Product','Portfolio reviews, product teardowns and design crits over coffee.','Every other Wednesday, 6 PM',96,['p4','p9','p0'],'team'],
+ ['c2','Lunch Walkers',1,'All','A 15 minute walk after lunch, every weekday at the Skyline Plaza gate.','Weekdays, 1:45 PM',64,['p2','p8','p3','p6'],'skyline'],
+ ['c3','Cyber Hub Tech Talks',3,'Engineering','Lightning talks by engineers from the block. Pizza is on whoever presents.','Thursdays, 7 PM, Block C atrium',212,['p2','p8','p5'],'stage'],
+ ['c4','Sales Leaders Chai Club',2,'Sales','Sales heads trading playbooks over cutting chai.','Tuesdays, 5 PM',37,['p3','p6'],'desk'],
+ ['c5','Saturday Runners',4,'All','5 km easy run around the business park, breakfast after.','Saturdays, 6:30 AM',120,['p7','p1','p9','p8'],'run'],
+].map(c=>({id:c[0],name:c[1],b:c[2],cat:c[3],about:c[4],when:c[5],n:c[6],mem:c[7],sc:c[8]}));
+const SEED=[
+ ['f0','p1','We just crossed 10,000 orders at Kraftly! Started this from a tiny desk on the 4th floor of Skyline Plaza two years ago. Thank you to everyone in the building who tested our first samples.','cake',null,184,[['p9','Proud to be on this team!'],['p0','Congrats Arjun, coffee is on you now']],35],
+ ['f1','p2','Gave my first tech talk on scaling Kubernetes clusters at Cyber Hub Tech Talks last night. Slides are on my LinkedIn.','stage','c3',96,[['p8','Great talk, the autoscaling demo was gold']],120],
+ ['f2','p4','Workspace for today. Redesigning the onboarding for a fintech app and the window seat is helping.','desk','c1',71,[],240],
+ ['f3','p7','We are hiring a founding engineer at Stackpe. If you are in the area and love AI products, ask me for a coffee here.','team','c0',58,[['p5','Sharing with a few folks I know']],380],
+ ['f4','p8','Saturday Runners did 7 km today. New members welcome, we go slow and eat a big breakfast.','run','c5',133,[['p1','See you next week']],1440],
+ ['f5','p3','Our zone hit the quarterly target in 9 weeks. The team celebrated with chai and samosas, as it should be.','skyline',null,77,[],2000],
+];
+const SAMPLE_COMMENTS=['Love this','Congrats!','Let us catch up over coffee soon','This is great to see from the neighbourhood'];
+
+const KEY='brewnear-proto-2';
+const fresh=()=>({me:{name:'',role:'',cat:'Founder',co:'',b:0,bio:'',soc:{li:'',ig:'',fb:'',yt:''},showSoc:'all',visible:true,photo:''},joined:['c2'],liked:{},myPosts:[],extra:{},req:[{id:'r0',pid:'p3',dir:'in',kind:'chai',slot:'Today 4:30 PM',note:'Saw we are next door. Chai at the tapri downstairs?',st:'wait',t:Date.now()-600000}],chats:{p4:[{f:'sys',x:'Ananya accepted your coffee for Today 6:00 PM'},{f:'them',x:'Hey! Café on the ground floor works?',t:Date.now()-3600000},{f:'me',x:'Perfect, see you at 6',t:Date.now()-3500000}]},tab:'feed',cat:'All',max:900,feedMode:'all',chatSeg:'chats'});
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.me)S=fresh();
+let stack=[];let draft={text:'',img:'',comm:''};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Browser storage is full, so this was not saved')}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ini=n=>(n||'You').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
+const byId=id=>P.find(p=>p.id==id);
+const comm=id=>C.find(c=>c.id==id);
+const km=d=>d<1000?d+' m':(d/1000).toFixed(1)+' km';
+const walk=d=>Math.max(1,Math.round(d/80))+' min walk';
+const ago=m=>m<60?m+'m':m<1440?Math.round(m/60)+'h':Math.round(m/1440)+'d';
+const kindName=k=>KINDS.find(x=>x[0]==k)?.[1]||k;
+const reqFor=pid=>S.req.filter(r=>r.pid==pid).sort((a,b)=>b.t-a.t)[0];
+const accepted=pid=>S.req.some(r=>r.pid==pid&&r.st=='ok');
+const first=p=>p.name.split(' ')[0];
+const view=document.getElementById('view');
+const frame=document.getElementById('frame');
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;frame.appendChild(d);setTimeout(()=>{d.style.opacity=0;setTimeout(()=>d.remove(),300)},2200)}
+
+/* illustrated profile picture */
+function face(p){
+  const [sk,hs,hc,gl,sh]=p.look,s=SKIN[sk],h=HAIRC[hc],bg=BG[(+p.id.slice(1))%BG.length];
+  const hair={short:`<path d="M20 26c0-10 6-15 12-15s12 5 12 15c-3-5-7-7-12-7s-9 2-12 7z" fill="${h}"/>`,
+   long:`<path d="M20 25c2-8 7-12 12-12s10 4 12 12c-4-4-8-6-12-6s-8 2-12 6z" fill="${h}"/>`,
+   bun:`<circle cx="32" cy="11" r="5.5" fill="${h}"/><path d="M20 26c0-9 6-14 12-14s12 5 12 14c-4-6-8-7-12-7s-8 1-12 7z" fill="${h}"/>`,
+   side:`<path d="M20 27c-1-11 6-16 13-16 7 0 12 5 11 13-5-1-10-4-13-8-2 5-6 9-11 11z" fill="${h}"/>`}[hs];
+  const back=hs=='long'?`<path d="M18 28c0-12 6-18 14-18s14 6 14 18v20h-7V30H25v18h-7z" fill="${h}"/>`:'';
+  const g=gl?`<g fill="none" stroke="#2b1d16" stroke-width="1.4"><circle cx="27.5" cy="29" r="3.8"/><circle cx="36.5" cy="29" r="3.8"/><path d="M31.3 29h1.4"/></g>`:'';
+  return `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="${bg}"/>${back}<path d="M8 64c2-11 11-17 24-17s22 6 24 17z" fill="${SHIRT[sh]}"/><path d="M27 40h10v8c-2 2-8 2-10 0z" fill="${s}" opacity=".85"/><ellipse cx="32" cy="28" rx="12" ry="14" fill="${s}"/><path d="M32 41c-4 0-7-2-9-5 3 4 15 4 18 0-2 3-5 5-9 5z" fill="#000" opacity=".06"/>${hair}<circle cx="27.5" cy="29" r="1.3" fill="#2b1d16"/><circle cx="36.5" cy="29" r="1.3" fill="#2b1d16"/><path d="M28.5 35q3.5 3 7 0" stroke="#7a3b2b" stroke-width="1.4" fill="none" stroke-linecap="round"/>${g}</svg>`;
+}
+const pic=(p,sz,ring)=>`<span class="pp${ring?' ring':''}" style="width:${sz}px;height:${sz}px">${face(p)}</span>`;
+const mePic=sz=>S.me.photo?`<span class="pp" style="width:${sz}px;height:${sz}px"><img src="${esc(S.me.photo)}" alt="Your photo"></span>`:`<span class="pp" style="width:${sz}px;height:${sz}px;background:var(--acc);color:#fff;display:inline-grid;place-items:center;font-weight:800;font-size:${sz*.36}px">${esc(ini(S.me.name))}</span>`;
+const who=id=>id=='me'?{name:S.me.name||'You',role:S.me.role||'Add your designation',co:S.me.co,me:1}:byId(id);
+const whoPic=(id,sz)=>id=='me'?mePic(sz):pic(byId(id),sz);
+
+/* illustrated photos for sample posts */
+function scene(k){
+  const w='<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">';
+  const tower=(x,wd,ht,c)=>`<rect x="${x}" y="${260-ht}" width="${wd}" height="${ht}" fill="${c}"/>`+Array.from({length:Math.floor(ht/18)},(_,r)=>Array.from({length:Math.floor(wd/14)},(_,q)=>`<rect x="${x+5+q*14}" y="${260-ht+8+r*18}" width="6" height="8" fill="#fbd39a" opacity="${(r*q+x)%3?.25:.8}"/>`).join('')).join('');
+  if(k=='skyline')return w+`<defs><linearGradient id="gsk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5a35c"/><stop offset="1" stop-color="#fbe3c4"/></linearGradient></defs><rect width="400" height="260" fill="url(#gsk)"/><circle cx="300" cy="120" r="34" fill="#fff4dc"/>${tower(20,70,190,'#6b4a3a')}${tower(100,54,140,'#8a6450')}${tower(166,80,220,'#4a3328')}${tower(258,60,160,'#7a5644')}${tower(330,70,200,'#5a3d30')}</svg>`;
+  if(k=='desk')return w+`<rect width="400" height="260" fill="#f3e8da"/><rect x="230" y="20" width="150" height="130" rx="6" fill="#bcd6e6"/><rect x="240" y="70" width="30" height="80" fill="#8aa9bf"/><rect x="278" y="45" width="36" height="105" fill="#7895aa"/><rect x="322" y="85" width="40" height="65" fill="#8aa9bf"/><path d="M230 85h150M305 20v130" stroke="#f3e8da" stroke-width="5"/><rect y="180" width="400" height="80" fill="#c08a5b"/><rect y="180" width="400" height="10" fill="#d49b69"/><rect x="70" y="92" width="150" height="92" rx="8" fill="#2b1d16"/><rect x="78" y="100" width="134" height="76" rx="4" fill="#e07a2e"/><rect x="90" y="112" width="70" height="8" rx="4" fill="#fff" opacity=".9"/><rect x="90" y="128" width="100" height="6" rx="3" fill="#fff" opacity=".6"/><rect x="90" y="140" width="84" height="6" rx="3" fill="#fff" opacity=".6"/><path d="M50 184h190l-12 10H62z" fill="#3a2a22"/><path d="M290 150h44v26c0 10-8 16-22 16s-22-6-22-16z" fill="#faf6f0"/><path d="M334 158c12 0 12 18 0 18" stroke="#faf6f0" stroke-width="5" fill="none"/><path d="M302 132c-4-6 4-10 0-16M318 132c-4-6 4-10 0-16" stroke="#9c7a66" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="250" y="186" width="60" height="8" rx="2" fill="#2b4c7e"/></svg>`;
+  if(k=='stage')return w+`<rect width="400" height="260" fill="#2b1d16"/><rect x="70" y="24" width="260" height="130" rx="6" fill="#faf6f0"/><rect x="86" y="40" width="120" height="14" rx="4" fill="#e07a2e"/><rect x="86" y="64" width="90" height="8" rx="4" fill="#c9b8a8"/>${[0,1,2,3,4].map(i=>`<rect x="${230+i*18}" y="${140-[40,60,52,80,96][i]}" width="12" height="${[40,60,52,80,96][i]}" fill="${i==4?'#e07a2e':'#7a5644'}"/>`).join('')}<path d="M0 180h400v80H0z" fill="#3b2a21"/><circle cx="350" cy="150" r="12" fill="#d9a27a"/><path d="M330 200c0-22 8-34 20-34s20 12 20 34z" fill="#3f7d6b"/>${Array.from({length:9},(_,i)=>`<circle cx="${22+i*44}" cy="232" r="16" fill="#120c09"/><path d="M${2+i*44} 262c0-14 9-20 20-20s20 6 20 20z" fill="#120c09"/>`).join('')}</svg>`;
+  if(k=='team')return w+`<rect width="400" height="260" fill="#e9eef2"/><rect x="40" y="26" width="200" height="110" rx="4" fill="#fff" stroke="#c9d3db" stroke-width="3"/><path d="M60 60h80M60 80h120M60 100h60" stroke="#e07a2e" stroke-width="5" stroke-linecap="round"/><rect x="180" y="50" width="36" height="36" fill="#ffd66e"/><rect x="270" y="30" width="100" height="80" rx="4" fill="#cfe0ea"/>${[[90,'#f1c7a3','#2b4c7e'],[170,'#8d5a3b','#e07a2e'],[250,'#d9a27a','#3f7d6b'],[330,'#e8b48f','#7a3e5d']].map(([x,s,c])=>`<circle cx="${x}" cy="160" r="20" fill="${s}"/><path d="M${x-22} 154c2-14 10-20 22-20s20 6 22 20c-6-6-14-8-22-8s-16 2-22 8z" fill="#2b1d16"/><path d="M${x-32} 230c0-30 14-46 32-46s32 16 32 46z" fill="${c}"/>`).join('')}<rect y="214" width="400" height="46" fill="#a77450"/><rect y="214" width="400" height="8" fill="#bd8a63"/><rect x="60" y="200" width="36" height="22" rx="3" fill="#faf6f0"/><rect x="290" y="204" width="24" height="18" rx="3" fill="#faf6f0"/></svg>`;
+  if(k=='run')return w+`<defs><linearGradient id="grn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd8b0"/><stop offset="1" stop-color="#fff3e2"/></linearGradient></defs><rect width="400" height="260" fill="url(#grn)"/><circle cx="80" cy="70" r="28" fill="#ffb877"/><path d="M0 170C120 140 260 150 400 130V260H0z" fill="#c9a98a"/><path d="M0 200C140 180 260 186 400 170V260H0z" fill="#8a6450"/><path d="M150 260C180 220 230 200 400 186V210C260 224 220 236 210 260z" fill="#d8c3ad"/>${[[200,'#e07a2e'],[250,'#2b4c7e'],[300,'#3f7d6b']].map(([x,c],i)=>`<g transform="translate(${x} ${150-i*6})"><circle cx="0" cy="0" r="9" fill="#2b1d16"/><path d="M-6 12h12l4 26H-8z" fill="${c}"/><path d="M-4 38l-10 20M4 38l12 16M-6 16l-12 12M6 16l12 8" stroke="#2b1d16" stroke-width="5" stroke-linecap="round"/></g>`).join('')}</svg>`;
+  return w+`<rect width="400" height="260" fill="#fcebdc"/>${[[60,'#e07a2e'],[110,'#2b4c7e'],[330,'#3f7d6b'],[290,'#e07a2e']].map(([x,c],i)=>`<path d="M${x} ${120-i*6}v-50" stroke="#7a6a5f" stroke-width="2"/><ellipse cx="${x}" cy="${56-i*6}" rx="22" ry="28" fill="${c}"/>`).join('')}<rect y="196" width="400" height="64" fill="#c08a5b"/><rect x="130" y="130" width="140" height="70" rx="8" fill="#faf6f0"/><rect x="130" y="130" width="140" height="18" rx="8" fill="#e07a2e"/><rect x="150" y="104" width="100" height="30" rx="6" fill="#faf6f0"/><rect x="150" y="104" width="100" height="10" rx="5" fill="#e9b57f"/>${[170,200,230].map(x=>`<rect x="${x-2}" y="84" width="4" height="20" fill="#2b4c7e"/><ellipse cx="${x}" cy="80" rx="3" ry="5" fill="#ffb02e"/>`).join('')}<text x="200" y="178" text-anchor="middle" font-family="Plus Jakarta Sans,sans-serif" font-weight="800" font-size="22" fill="#2b1d16">10,000</text></svg>`;
+}
+const photo=(img)=>img.startsWith('data:')?`<img src="${esc(img)}" alt="Post photo">`:scene(img);
+
+function allPosts(){
+  const seed=SEED.map(s=>({id:s[0],pid:s[1],text:s[2],img:s[3],comm:s[4],likes:s[5],cm:s[6].map(c=>({by:c[0],x:c[1]})),t:Date.now()-s[7]*60000}));
+  return [...S.myPosts,...seed].map(p=>({...p,cm:[...p.cm,...(S.extra[p.id]||[])]})).sort((a,b)=>b.t-a.t);
+}
+
+function socHtml(p){
+  const open=!p.lock||accepted(p.id);
+  const items=Object.entries(p.soc).filter(([,v])=>v);
+  if(!open)return `<div class="soc"><span class="lock">${items.length} social profiles unlock after coffee is accepted</span></div>`;
+  return `<div class="soc">${items.map(([k,v])=>`<a href="https://${URL_[k]}${encodeURIComponent(v)}" target="_blank" rel="noopener"><i style="background:${NET[k][1]}">${NET[k][2]}</i>${esc(NET[k][0])}</a>`).join('')}</div>`;
+}
+function coffeeBtn(p,sm){
+  const r=reqFor(p.id),c=sm?' sm':'';
+  if(!r||r.st=='no')return `<button class="btn${c}" data-ask="${p.id}">Ask for coffee</button>`;
+  if(r.st=='wait'&&r.dir=='out')return `<button class="btn ghost${c}" disabled>${esc(kindName(r.kind))} request sent</button>`;
+  if(r.st=='wait')return `<button class="btn${c}" data-goreq>Reply to their request</button>`;
+  return `<button class="btn dark${c}" data-chat="${p.id}">Message</button>`;
+}
+
+/* FEED */
+function postHtml(p){
+  const a=who(p.pid),liked=!!S.liked[p.id],c=p.comm&&comm(p.comm);
+  const sub=a.me?`${esc(a.role)} · ${ago(Math.round((Date.now()-p.t)/60000))}`:`${esc(a.role)}, ${esc(a.co)}<br><span class="dist">${km(a.dist)}</span> · ${esc(B[a.b][0])} · ${ago(Math.round((Date.now()-p.t)/60000))}`;
+  return `<article class="box post"><div class="ph"><button class="lnk" ${a.me?'data-t2="me"':`data-person="${p.pid}"`} aria-label="Open profile">${whoPic(p.pid,44)}</button><div><button class="lnk" ${a.me?'data-t2="me"':`data-person="${p.pid}"`}><b>${esc(a.name)}</b></button><div class="s">${sub}</div></div>${c?`<button class="tag" data-comm="${c.id}">${esc(c.name.split(' ').slice(0,2).join(' '))}</button>`:''}</div>
+  ${p.text?`<p>${esc(p.text)}</p>`:''}${p.img?`<div class="img">${photo(p.img)}</div>`:''}
+  <div class="pa"><button data-like="${p.id}" class="${liked?'on':''}" aria-pressed="${liked}"><svg viewBox="0 0 24 24" fill="${liked?'currentColor':'none'}" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>${(p.likes||0)+(liked?1:0)}</button>
+  <button data-focus="${p.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>${p.cm.length}</button>
+  ${a.me?'':`<button data-ask="${p.pid}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/></svg>Coffee</button>`}</div>
+  ${p.cm.length?`<div class="cm">${p.cm.slice(-2).map(c=>`<div><b>${esc(who(c.by).name)}</b> ${esc(c.x)}</div>`).join('')}</div>`:''}
+  <form class="cmf" data-cpost="${p.id}"><input id="cmi-${p.id}" placeholder="Add a comment" aria-label="Add a comment" autocomplete="off"><button type="submit">Post</button></form></article>`;
+}
+function composer(fixed){
+  const opts=C.filter(c=>S.joined.includes(c.id));
+  return `<form class="box comp" id="pc"><div class="row">${mePic(40)}<textarea id="ptext" rows="2" placeholder="Share a win, a photo from work, or what you are building">${esc(draft.text)}</textarea></div>
+  ${draft.img?`<div class="prev"><img src="${esc(draft.img)}" alt="Selected photo"><button type="button" id="rmimg" aria-label="Remove photo">×</button></div>`:''}
+  <div class="bar"><label class="fbtn" style="margin:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M21 16l-5-5-8 8"/></svg>Photo<input type="file" id="pimg" accept="image/*" hidden></label>
+  ${fixed?`<input type="hidden" id="pcomm" value="${fixed}">`:`<select id="pcomm" aria-label="Post to"><option value="">Everyone nearby</option>${opts.map(c=>`<option value="${c.id}" ${draft.comm==c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`}
+  <button class="btn sm" type="submit" style="margin-left:auto">Post</button></div></form>`;
+}
+function feed(){
+  const nearby=[...P].sort((a,b)=>a.dist-b.dist);
+  let posts=allPosts();
+  if(S.feedMode=='comm')posts=posts.filter(p=>p.comm&&S.joined.includes(p.comm));
+  return `<div class="stories" aria-label="People nearby">${nearby.map(p=>`<button data-person="${p.id}">${pic(p,58,1)}<span class="nm">${esc(first(p))}</span><small>${km(p.dist)}</small></button>`).join('')}</div>
+  ${composer()}
+  <div class="seg"><button class="chip ${S.feedMode=='all'?'cur':''}" data-fm="all">Nearby</button><button class="chip ${S.feedMode=='comm'?'cur':''}" data-fm="comm">My communities</button></div>
+  ${posts.length?posts.map(postHtml).join(''):'<div class="empty">No posts from your communities yet. Join a few from the Communities tab.</div>'}<p class="note" style="padding:4px 16px 20px">Sample people and posts for the prototype.</p>`;
+}
+
+/* NEARBY */
+function radar(list){
+  const W=400,H=250,cx=200,cy=132,R=116,sc=R/S.max;
+  const rings=[.33,.66,1].map(f=>`<circle cx="${cx}" cy="${cy}" r="${R*f}" fill="none" stroke="rgba(250,246,240,.2)" stroke-dasharray="3 5"/><text x="${cx+R*f*.707+4}" y="${cy-R*f*.707}" fill="rgba(250,246,240,.6)" font-size="10">${km(Math.round(S.max*f))}</text>`).join('');
+  const pos=(bi,extra)=>{const a=bi*1.9+0.6+extra;return a};
+  const blds=B.map((b,i)=>{if(!i||b[1]>S.max)return '';const a=pos(i,0),r=b[1]*sc,x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r*.8;return `<g><rect x="${x-13}" y="${y-22}" width="26" height="28" rx="3" fill="#5a3d30"/><rect x="${x-13}" y="${y-22}" width="9" height="28" fill="#4a3228"/><text x="${x}" y="${y+18}" text-anchor="middle" fill="rgba(250,246,240,.85)" font-size="10">${esc(b[0].split(' ').slice(0,2).join(' '))}</text></g>`}).join('');
+  const dots=list.map(p=>{const a=p.b?pos(p.b,(p.ang/360-.5)*.7):p.ang*Math.PI/180;const r=Math.min(R,p.dist*sc);const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r*.8;return `<g data-person="${p.id}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="13" fill="#faf6f0"/><svg x="${x-11.5}" y="${y-11.5}" width="23" height="23" viewBox="0 0 64 64"><clipPath id="k${p.id}"><circle cx="32" cy="32" r="32"/></clipPath><g clip-path="url(#k${p.id})">${face(p).replace(/^<svg[^>]*>|<\/svg>$/g,'')}</g></svg></g>`}).join('');
+  return `<div class="radar"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Radar of professionals near your building">${rings}${blds}
+  <circle cx="${cx}" cy="${cy}" r="6" fill="#e07a2e" class="ping"/><rect x="${cx-18}" y="${cy-34}" width="36" height="40" rx="4" fill="#faf6f0"/><rect x="${cx-18}" y="${cy-34}" width="12" height="40" fill="#e6d8c8"/>
+  ${[0,1,2,3].map(k=>`<rect x="${cx-3}" y="${cy-29+k*9}" width="5" height="5" fill="#2b1d16"/><rect x="${cx+7}" y="${cy-29+k*9}" width="5" height="5" fill="#2b1d16"/>`).join('')}
+  <text x="${cx}" y="${cy+22}" text-anchor="middle" fill="#faf6f0" font-size="11" font-weight="700">You, ${esc(B[S.me.b][0])}</text>${dots}</svg></div>`;
+}
+function personCard(p){
+  return `<div class="box person"><button class="lnk" data-person="${p.id}" aria-label="Open ${esc(p.name)}'s profile">${pic(p,60)}</button><div>
+  <button class="lnk" data-person="${p.id}"><h3>${esc(p.name)}</h3></button><div class="d"><b>${esc(p.role)}</b> at ${esc(p.co)}</div>
+  <div class="meta"><span class="dist">${km(p.dist)} away</span><span>${esc(B[p.b][0])}, floor ${p.floor}</span></div>
+  ${socHtml(p)}<div class="acts">${coffeeBtn(p,1)}<button class="btn ghost sm" data-person="${p.id}">View profile</button></div></div></div>`;
+}
+function near(){
+  const list=P.filter(p=>p.dist<=S.max&&(S.cat=='All'||p.cat==S.cat)).sort((a,b)=>a.dist-b.dist);
+  return radar(list)+`<div class="filters" role="group" aria-label="Filter by role">${ROLES.map(r=>`<button class="chip ${S.cat==r?'cur':''}" data-cat="${r}">${r}</button>`).join('')}</div>
+  <div class="rng"><label for="max" style="margin:0">Within</label><input id="max" type="range" min="150" max="900" step="50" value="${S.max}"><b style="color:var(--ink);width:56px;text-align:right">${km(S.max)}</b></div>
+  ${list.length?list.map(personCard).join(''):'<div class="empty">Nobody in this range yet. Widen the distance or change the role filter.</div>'}<p class="note" style="padding:12px 16px 20px">Sample people for the prototype.</p>`;
+}
+
+/* PROFILE VIEW */
+function profile(id){
+  const p=byId(id),posts=allPosts().filter(x=>x.pid==id),comms=C.filter(c=>c.mem.includes(id));
+  const common=comms.filter(c=>S.joined.includes(c.id));
+  return `<div class="sub"><button class="back" data-back aria-label="Back">‹</button><b>${esc(p.name)}</b></div>
+  <div class="cover">${scene(['skyline','desk','team','stage','run'][p.b])}</div>
+  <div class="prof"><span class="pp" style="width:96px;height:96px">${face(p)}</span>
+  <h2>${esc(p.name)}</h2><div class="d" style="font-size:15px"><b>${esc(p.role)}</b> at ${esc(p.co)}</div>
+  <div class="near"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#e07a2e" stroke-width="2"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg><div><b>${km(p.dist)}</b> away from you<br><span>${esc(B[p.b][0])}, floor ${p.floor} · ${walk(p.dist)}</span></div></div>
+  <p style="margin:0 0 12px">${esc(p.bio)}</p>
+  ${socHtml(p)}
+  <div class="acts">${coffeeBtn(p)}</div>
+  <div class="stat"><div><b>${posts.length}</b><span>Posts</span></div><div><b>${p.conn}</b><span>Coffees met</span></div><div><b>${comms.length}</b><span>Communities</span></div></div>
+  ${common.length?`<div class="ask">You are both in ${common.map(c=>esc(c.name)).join(' and ')}</div>`:''}
+  <h4>Experience</h4>
+  <div class="xp"><i style="background:var(--acc)">${esc(ini(p.co))}</i><div><b>${esc(p.role)}</b><div class="d">${esc(p.co)} · Current</div></div></div>
+  ${p.past.map(x=>{const [r,c]=x.split(', ');return `<div class="xp"><i style="background:#7a6a5f">${esc(ini(c))}</i><div><b>${esc(r)}</b><div class="d">${esc(c)}</div></div></div>`}).join('')}
+  <h4>Skills</h4><div class="skills">${p.skills.map(s=>`<span>${esc(s)}</span>`).join('')}</div>
+  <h4>Communities</h4>${comms.map(c=>`<button class="chip" data-comm="${c.id}" style="margin:0 6px 6px 0">${esc(c.name)}</button>`).join('')||'<p class="d">None yet</p>'}
+  <h4>Posts</h4>${posts.length?`<div class="grid3">${posts.map(x=>`<button data-focus="${x.id}" aria-label="Open post">${x.img?photo(x.img):`<span style="display:grid;place-items:center;height:100%;padding:8px;font-size:12px;text-align:left">${esc(x.text.slice(0,70))}</span>`}</button>`).join('')}</div>`:'<p class="d">No posts yet</p>'}
+  <p class="note" style="margin-bottom:20px">Sample profile for the prototype.</p></div>`;
+}
+
+/* COMMUNITIES */
+function memStack(c){return `<div class="stack">${c.mem.slice(0,4).map(id=>pic(byId(id),28)).join('')}<em>${c.n+(S.joined.includes(c.id)?1:0)} members</em></div>`}
+function joinBtn(c){const j=S.joined.includes(c.id);return `<button class="btn sm ${j?'ghost':''}" data-join="${c.id}">${j?'Joined':'Join'}</button>`}
+function communities(){
+  const mine=C.filter(c=>S.joined.includes(c.id));
+  return `${mine.length?`<div class="mine">${mine.map(c=>`<button class="chip cur" data-comm="${c.id}">${esc(c.name)}</button>`).join('')}</div>`:''}
+  <div class="pad" style="padding-bottom:0"><h4 style="margin-top:4px">Communities around you</h4><div class="d">Groups that meet within walking distance of ${esc(B[S.me.b][0])}.</div></div>
+  ${C.map(c=>`<div class="box cc"><button class="lnk ban" data-comm="${c.id}" style="display:block;width:100%" aria-label="Open ${esc(c.name)}">${scene(c.sc)}</button><div class="in">
+  <button class="lnk" data-comm="${c.id}"><h3>${esc(c.name)}</h3></button><div class="d">${esc(B[c.b][0])} · <span class="dist">${km(B[c.b][1]||60)}</span> · ${esc(c.when)}</div>
+  <div class="row2">${memStack(c)}${joinBtn(c)}</div></div></div>`).join('')}<p class="note" style="padding:12px 16px 20px">Sample communities for the prototype.</p>`;
+}
+function commView(id){
+  const c=comm(id),posts=allPosts().filter(p=>p.comm==id),j=S.joined.includes(id);
+  return `<div class="sub"><button class="back" data-back aria-label="Back">‹</button><b>${esc(c.name)}</b></div>
+  <div class="cover">${scene(c.sc)}</div>
+  <div class="pad"><h2 style="margin:0;font-size:22px;line-height:1.2">${esc(c.name)}</h2>
+  <div class="d" style="margin:4px 0 10px">${esc(B[c.b][0])} · <span class="dist">${km(B[c.b][1]||60)} away</span></div>
+  <p style="margin:0 0 8px">${esc(c.about)}</p><div class="ask"><b>Meets:</b> ${esc(c.when)}</div>
+  <div class="row2">${memStack(c)}${joinBtn(c)}</div>
+  <h4>Members nearby</h4>${c.mem.map(m=>{const p=byId(m);return `<button class="thread" data-person="${m}">${pic(p,48)}<div><b>${esc(p.name)}</b><p>${esc(p.role)}, ${esc(p.co)}</p></div><span class="dist" style="font-size:13px">${km(p.dist)}</span></button>`}).join('')}
+  <h4>Posts</h4></div>${j?composer(id):'<p class="d" style="padding:0 16px">Join to post here.</p>'}${posts.map(postHtml).join('')||'<div class="empty">No posts yet. Start the conversation.</div>'}<div style="height:20px"></div>`;
+}
+function postView(id){
+  const p=allPosts().find(x=>x.id==id);
+  return `<div class="sub"><button class="back" data-back aria-label="Back">‹</button><b>Post</b></div>${postHtml(p).replace('<div class="cm">'+p.cm.slice(-2).map(c=>`<div><b>${esc(who(c.by).name)}</b> ${esc(c.x)}</div>`).join('')+'</div>',`<div class="cm">${p.cm.map(c=>`<div><b>${esc(who(c.by).name)}</b> ${esc(c.x)}</div>`).join('')}</div>`)}`;
+}
+
+/* COFFEE + CHAT */
+function coffee(){
+  const n=S.req.filter(r=>r.dir=='in'&&r.st=='wait').length;
+  const seg=`<div class="seg"><button class="chip ${S.chatSeg=='chats'?'cur':''}" data-seg="chats">Chats</button><button class="chip ${S.chatSeg=='req'?'cur':''}" data-seg="req">Requests${n?' ('+n+')':''}</button></div>`;
+  if(S.chatSeg=='req'){
+    const inc=S.req.filter(r=>r.dir=='in').sort((a,b)=>b.t-a.t),out=S.req.filter(r=>r.dir=='out').sort((a,b)=>b.t-a.t);
+    const row=r=>{const p=byId(r.pid);const st=r.st=='wait'?'<span class="pill wait">Waiting</span>':r.st=='ok'?'<span class="pill ok">Accepted</span>':'<span class="pill no">Not now</span>';
+     const acts=r.dir=='in'&&r.st=='wait'?`<div class="acts"><button class="btn sm" data-acc="${r.id}">Accept</button><button class="btn ghost sm" data-dec="${r.id}">Not now</button></div>`:r.st=='ok'?`<button class="btn dark sm" data-chat="${p.id}">Message</button>`:'';
+     return `<div class="box person"><button class="lnk" data-person="${p.id}">${pic(p,60)}</button><div><h3>${esc(p.name)} ${st}</h3><div class="d"><b>${esc(p.role)}</b> at ${esc(p.co)} · <span class="dist">${km(p.dist)}</span></div>
+     <div class="ask"><b>${esc(kindName(r.kind))}</b>, ${esc(r.slot)}${r.note?`<br>"${esc(r.note)}"`:''}</div>${acts}</div></div>`};
+    return seg+`<div class="pad" style="padding-bottom:0"><h4>Asked you</h4></div>${inc.length?inc.map(row).join(''):'<p class="d" style="padding:0 16px">No requests yet.</p>'}<div class="pad" style="padding-bottom:0"><h4>You asked</h4></div>${out.length?out.map(row).join(''):'<p class="d" style="padding:0 16px">Ask someone nearby for a coffee.</p>'}<div style="height:20px"></div>`;
+  }
+  const ids=Object.keys(S.chats);
+  if(!ids.length)return seg+'<div class="empty">Chats open once someone accepts your coffee, or you accept theirs.</div>';
+  return seg+`<div class="pad">${ids.map(id=>{const p=byId(id),m=S.chats[id].filter(x=>x.f!='sys').slice(-1)[0];return `<button class="thread" data-chat="${id}">${pic(p,52)}<div><b>${esc(p.name)}</b><p>${m?esc((m.f=='me'?'You: ':'')+m.x):'Say hi and fix the place'}</p></div><span class="pill ok">${esc(kindName((reqFor(id)||{}).kind||'coffee'))}</span></button>`}).join('')}</div>`;
+}
+function chatView(id){
+  const p=byId(id),ms=S.chats[id]||[];
+  return `<div style="display:flex;flex-direction:column;min-height:100%"><div class="sub"><button class="back" data-back aria-label="Back">‹</button><button class="lnk" data-person="${id}" style="display:flex;gap:10px;align-items:center">${pic(p,40)}<div><b>${esc(p.name)}</b><div class="d" style="font-size:13px">${esc(p.role)} · ${km(p.dist)} away</div></div></button></div>
+  <div class="msgs" id="msgs">${ms.map(m=>m.f=='sys'?`<div class="sys">${esc(m.x)}</div>`:`<div class="m ${m.f=='me'?'me':''}">${esc(m.x)}<small>${m.t?new Date(m.t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):''}</small></div>`).join('')}</div>
+  <form class="compose" id="cf"><input id="ci" placeholder="Message ${esc(first(p))}" autocomplete="off" aria-label="Message"><button class="btn sm" type="submit">Send</button></form></div>`;
+}
+
+/* MY PROFILE */
+function me(){
+  const m=S.me,mine=allPosts().filter(p=>p.pid=='me');
+  return `<form class="pad" id="pf"><div style="display:flex;gap:14px;align-items:center">${mePic(76)}<div><b style="font-size:19px">${esc(m.name||'Your profile')}</b><div class="d">${esc(m.role||'Add your designation')}${m.co?' at '+esc(m.co):''}</div>
+  <label class="fbtn" style="margin:8px 0 0;display:inline-flex">${m.photo?'Change photo':'Add profile photo'}<input type="file" id="mphoto" accept="image/*" hidden></label></div></div>
+  <div class="stat"><div><b>${mine.length}</b><span>Posts</span></div><div><b>${S.req.filter(r=>r.st=='ok').length}</b><span>Coffees</span></div><div><b>${S.joined.length}</b><span>Communities</span></div></div>
+  <label for="f-name">Full name</label><input class="inp" id="f-name" value="${esc(m.name)}" placeholder="Your name">
+  <div class="two"><div><label for="f-role">Designation</label><input class="inp" id="f-role" value="${esc(m.role)}" placeholder="Founder"></div><div><label for="f-cat">Role type</label><select class="inp" id="f-cat">${ROLES.slice(1).map(r=>`<option ${m.cat==r?'selected':''}>${r}</option>`).join('')}</select></div></div>
+  <label for="f-co">Company</label><input class="inp" id="f-co" value="${esc(m.co)}" placeholder="Company name">
+  <label for="f-b">Office building</label><select class="inp" id="f-b">${B.map((b,i)=>`<option value="${i}" ${m.b==i?'selected':''}>${esc(b[0])}</option>`).join('')}</select>
+  <label for="f-bio">About you</label><textarea class="inp" id="f-bio" rows="2" placeholder="What you work on, what you can help with">${esc(m.bio)}</textarea>
+  <h4>Social profiles</h4>
+  <div class="two">${Object.keys(NET).map(k=>`<div><label for="f-${k}">${NET[k][0]}</label><input class="inp" id="f-${k}" value="${esc(m.soc[k])}" placeholder="username"></div>`).join('')}</div>
+  <label for="f-show">Who sees my socials</label><select class="inp" id="f-show"><option value="all" ${m.showSoc=='all'?'selected':''}>Everyone nearby</option><option value="acc" ${m.showSoc=='acc'?'selected':''}>Only after I accept a coffee</option></select>
+  <div class="sw"><span>Show me on the nearby radar</span><input type="checkbox" id="f-vis" ${m.visible?'checked':''}></div>
+  <div class="acts" style="margin-top:16px"><button class="btn" type="submit">Save profile</button><button class="btn ghost" type="button" id="reset">Reset demo</button></div>
+  ${mine.length?`<h4>Your posts</h4></form>${mine.map(postHtml).join('')}`:'<p class="note">Saved only in this browser for the prototype.</p></form>'}<div style="height:20px"></div>`;
+}
+
+/* ask sheet */
+function askSheet(pid){
+  const p=byId(pid);let kind='coffee';
+  const s=document.createElement('div');s.className='sheet';
+  s.innerHTML=`<div role="dialog" aria-label="Ask for coffee"><div style="display:flex;gap:12px;align-items:center">${pic(p,52)}<div><h3>Ask ${esc(first(p))} for a coffee</h3><div class="d">${esc(p.role)} at ${esc(p.co)} · <span class="dist">${km(p.dist)}</span></div></div></div>
+  <div class="opts">${KINDS.map(k=>`<button class="opt ${kind==k[0]?'cur':''}" data-k="${k[0]}">${k[1]}<small>${k[2]}</small></button>`).join('')}</div>
+  <label for="slot">When</label><select class="inp" id="slot">${SLOTS.map(x=>`<option>${x}</option>`).join('')}</select>
+  <label for="note">Short note</label><textarea class="inp" id="note" rows="2" maxlength="140" placeholder="Hi, I work in ${esc(B[S.me.b][0])}. Would love to hear about ${esc(p.co)}."></textarea>
+  <div class="acts" style="margin-top:14px"><button class="btn" id="send">Send request</button><button class="btn ghost" id="cancel">Cancel</button></div></div>`;
+  frame.appendChild(s);
+  s.addEventListener('click',e=>{
+    const k=e.target.closest('[data-k]');
+    if(k){kind=k.dataset.k;s.querySelectorAll('.opt').forEach(o=>o.classList.toggle('cur',o==k));return}
+    if(e.target==s||e.target.id=='cancel'){s.remove();return}
+    if(e.target.id=='send'){
+      const r={id:'r'+Date.now(),pid,dir:'out',kind,slot:s.querySelector('#slot').value,note:s.querySelector('#note').value.trim(),st:'wait',t:Date.now()};
+      S.req.push(r);save();s.remove();render(true);toast(`${kindName(kind)} request sent to ${first(p)}`);
+      setTimeout(()=>{if(r.st!='wait')return;const yes=Number(pid.slice(1))%4!=3;r.st=yes?'ok':'no';
+        if(yes){S.chats[pid]=S.chats[pid]||[];S.chats[pid].push({f:'sys',x:`${first(p)} accepted your ${kindName(kind).toLowerCase()} for ${r.slot}`},{f:'them',x:`Hi! ${r.slot} works for me. Where should we meet?`,t:Date.now()})}
+        save();render(true);toast(yes?`${first(p)} accepted. Chat is open.`:`${first(p)} can't make it right now.`)},4000);
+    }
+  });
+}
+
+function shrink(file,max,cb){
+  const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.8))};im.onerror=()=>toast('That file could not be read as an image');im.src=fr.result};fr.readAsDataURL(file);
+}
+
+const REPLIES=['Sounds good!','Haha true. See you there.','Sure, I might bring a colleague too if that is fine.','Running 5 min late, order for me?','Great chatting, let us do this again next week.'];
+const TITLES={feed:'BrewNear',near:'Nearby',comm:'Communities',chat:'Coffee',me:'My profile'};
+function render(keep){
+  const y=view.scrollTop;
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('cur',b.dataset.t==S.tab));
+  const n=S.req.filter(r=>r.dir=='in'&&r.st=='wait').length;
+  const rb=document.querySelector('[data-t=chat]');rb.querySelector('.badge')?.remove();if(n)rb.insertAdjacentHTML('beforeend',`<span class="badge">${n}</span>`);
+  document.getElementById('ttl').textContent=TITLES[S.tab];
+  document.getElementById('myb').textContent=B[S.me.b][0];
+  const v=document.getElementById('vis');v.classList.toggle('on',S.me.visible);v.textContent=S.me.visible?'Visible':'Hidden';v.setAttribute('aria-pressed',S.me.visible);
+  const top=stack[stack.length-1];
+  view.innerHTML=top?({person:profile,comm:commView,chat:chatView,post:postView})[top.t](top.id):({feed,near,comm:communities,chat:coffee,me})[S.tab]();
+  if(top&&top.t=='chat')view.scrollTop=view.scrollHeight;else view.scrollTop=keep?y:0;
+}
+const push=(t,id)=>{stack.push({t,id});render()};
+
+document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;S.tab=b.dataset.t;stack=[];save();render()});
+document.getElementById('vis').addEventListener('click',()=>{S.me.visible=!S.me.visible;save();render(true);toast(S.me.visible?'You are visible to people nearby':'You are hidden from the radar')});
+view.addEventListener('click',e=>{
+  const t=e.target.closest('[data-person],[data-comm],[data-chat],[data-ask],[data-like],[data-focus],[data-join],[data-cat],[data-fm],[data-seg],[data-acc],[data-dec],[data-back],[data-goreq],[data-t2],#reset,#rmimg');if(!t)return;
+  const d=t.dataset;
+  if(d.person)push('person',d.person);
+  else if(d.comm)push('comm',d.comm);
+  else if(d.chat){S.chats[d.chat]=S.chats[d.chat]||[];push('chat',d.chat)}
+  else if(d.ask)askSheet(d.ask);
+  else if(d.like){S.liked[d.like]=!S.liked[d.like];save();render(true)}
+  else if(d.focus){const i=document.getElementById('cmi-'+d.focus);if(i&&!(stack.length&&stack[stack.length-1].t=='person'))i.focus();else push('post',d.focus)}
+  else if(d.join){const i=S.joined.indexOf(d.join);if(i<0){S.joined.push(d.join);toast('Joined '+comm(d.join).name)}else S.joined.splice(i,1);save();render(true)}
+  else if(d.cat){S.cat=d.cat;save();render(true)}
+  else if(d.fm){S.feedMode=d.fm;save();render(true)}
+  else if(d.seg){S.chatSeg=d.seg;save();render(true)}
+  else if(d.acc){const r=S.req.find(x=>x.id==d.acc);r.st='ok';const p=byId(r.pid);S.chats[r.pid]=S.chats[r.pid]||[];S.chats[r.pid].push({f:'sys',x:`You accepted ${first(p)}'s ${kindName(r.kind).toLowerCase()} for ${r.slot}`});save();render(true);toast('Accepted. You can chat now.')}
+  else if(d.dec){S.req.find(x=>x.id==d.dec).st='no';save();render(true);toast('Declined quietly. They will not be told.')}
+  else if('back' in d){stack.pop();render()}
+  else if('goreq' in d){S.tab='chat';S.chatSeg='req';stack=[];save();render()}
+  else if(d.t2){S.tab=d.t2;stack=[];render()}
+  else if(t.id=='reset'){S=fresh();stack=[];draft={text:'',img:'',comm:''};save();render();toast('Demo reset')}
+  else if(t.id=='rmimg'){draft.text=document.getElementById('ptext').value;draft.img='';render(true)}
+});
+view.addEventListener('input',e=>{
+  if(e.target.id=='max'){S.max=+e.target.value;save();render(true);document.getElementById('max').focus()}
+  if(e.target.id=='ptext')draft.text=e.target.value;
+  if(e.target.id=='pcomm')draft.comm=e.target.value;
+});
+view.addEventListener('change',e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  if(e.target.id=='pimg')shrink(f,900,u=>{draft.text=document.getElementById('ptext')?.value||draft.text;draft.img=u;render(true)});
+  if(e.target.id=='mphoto')shrink(f,300,u=>{S.me.photo=u;save();render(true);toast('Profile photo updated')});
+});
+view.addEventListener('submit',e=>{
+  e.preventDefault();const f=e.target;
+  if(f.id=='pc'){const text=document.getElementById('ptext').value.trim();if(!text&&!draft.img){toast('Write something or add a photo');return}
+    S.myPosts.unshift({id:'u'+Date.now(),pid:'me',text,img:draft.img,comm:document.getElementById('pcomm').value||null,likes:0,cm:[],t:Date.now()});draft={text:'',img:'',comm:''};save();render();toast('Posted to your neighbourhood');
+    const id=S.myPosts[0].id;setTimeout(()=>{const p=P[Math.floor(Math.random()*P.length)];(S.extra[id]=S.extra[id]||[]).push({by:p.id,x:SAMPLE_COMMENTS[Math.floor(Math.random()*SAMPLE_COMMENTS.length)]});save();render(true)},3000)}
+  if(f.dataset.cpost){const i=f.querySelector('input'),x=i.value.trim();if(!x)return;(S.extra[f.dataset.cpost]=S.extra[f.dataset.cpost]||[]).push({by:'me',x});save();render(true)}
+  if(f.id=='cf'){const i=document.getElementById('ci'),x=i.value.trim();if(!x)return;const id=stack[stack.length-1].id;S.chats[id].push({f:'me',x,t:Date.now()});save();render();document.getElementById('ci').focus();
+    setTimeout(()=>{S.chats[id].push({f:'them',x:REPLIES[S.chats[id].length%REPLIES.length],t:Date.now()});save();const tp=stack[stack.length-1];if(tp&&tp.t=='chat'&&tp.id==id){render();document.getElementById('ci')?.focus()}},1600)}
+  if(f.id=='pf'){const g=id=>document.getElementById(id).value.trim();const m=S.me;m.name=g('f-name');m.role=g('f-role');m.cat=g('f-cat');m.co=g('f-co');m.b=+g('f-b');m.bio=g('f-bio');Object.keys(NET).forEach(k=>m.soc[k]=g('f-'+k).replace(/^@/,''));m.showSoc=g('f-show');m.visible=document.getElementById('f-vis').checked;save();render(true);toast('Profile saved')}
+});
+render();
+}
+</script>
+</body>
+</html>

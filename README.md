@@ -17,19 +17,6 @@ To host it, turn on GitHub Pages for this repository (Settings → Pages → dep
 | `index.html` | Final BrewNear app, Sky glass design, with real profile photos embedded |
 | `photos/` | Source profile photos used in the app (`p0.jpg` …), user-provided |
 | `brand/` | Logo mark, wordmark and app icon, SVG and PNG, light and dark versions |
-| `prototypes/` | 5 clickable prototype directions (14 screens each); `prototypes/index.html` shows them together |
-| `mockups/` | 6 static mockup options (3 screens each); `mockups/index.html` shows them together |
-| `early-prototype/` | First working prototype (feed, communities, profiles) |
-
-## Design directions
-
-| # | Design | Feel |
-|---|---|---|
-| 1 | Espresso sunset | Orange and espresso, big "Open for coffee" cards |
-| 2 | **Sky glass** (chosen) | Light blue, category icons, glossy + button |
-| 3 | Navy and orange | Navy header band, corporate |
-| 4 | Midnight swipe | Dark mode, swipe cards on home |
-| 5 | Clean professional | White and blue, list style |
 
 ## Notes
 

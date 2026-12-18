@@ -1,0 +1,902 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geocoding/geocoding.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/models.dart';
+
+enum AppRoute { splash, onboard, setup, main }
+
+const Object _unset = Object();
+
+class AppState {
+  final AppRoute route;
+  final int mainTab; // 0: Home, 1: Nearby, 2: Requests, 3: Profile (me)
+
+  final UserProfile me;
+  final bool onboarded;
+  final bool gotIn;
+  final bool refreshed;
+  final bool showHomeSkeleton;
+
+  // Onboarding & setup steps
+  final int obSlide;
+  final int setupStep;
+
+  // Nearby filter
+  final String roleFilter;
+
+  // Requests & Match
+  final String reqTab; // 'in' or 'out'
+  final String selectedKind;
+  final String selectedSlot;
+  final Map<String, String> sent; // personId -> kind
+  final Map<String, List<String>> outNotes; // personId -> [kind, slot, note]
+  final Map<String, String> inReq; // personId -> 'wait'|'ok'|'no'
+  final Map<String, List<String>> inNotes;
+  final Map<String, bool> accepted;
+  final Map<String, List<String>> plans;
+
+  // Match celebration context
+  final String matchWith;
+  final List<String> matchKind;
+
+  // Feed, Likes, Comments, Communities
+  final List<PostItem> userPosts;
+  final Map<String, bool> liked;
+  final Map<String, List<CommentItem>> comments;
+  final Map<String, bool> joined;
+
+  // Chat & Inbox
+  final Map<String, List<ChatMessage>> chat;
+  final Map<String, bool> unread;
+  final String? activeChatPersonId;
+  final bool isTyping;
+
+  // Privacy & Settings
+  final bool visibleOnRadar;
+  final bool socShowOnlyAfterCoffee;
+
+  // Current Location (prompted on every app entry)
+  final String? currentLocationName;
+  final double? latitude;
+  final double? longitude;
+  final bool locationPromptedThisSession;
+
+  // UI Overlays
+  final AppNotificationData? currentNotification;
+  final String? currentToast;
+
+  AppState({
+    this.route = AppRoute.splash,
+    this.mainTab = 0,
+    UserProfile? me,
+    this.onboarded = false,
+    this.gotIn = false,
+    this.refreshed = false,
+    this.showHomeSkeleton = false,
+    this.obSlide = 0,
+    this.setupStep = 0,
+    this.roleFilter = 'All',
+    this.reqTab = 'in',
+    this.selectedKind = 'coffee',
+    this.selectedSlot = 'Today 6:00 PM',
+    this.sent = const {},
+    this.outNotes = const {},
+    this.inReq = const {'p3': 'wait', 'p6': 'wait'},
+    this.inNotes = const {},
+    this.accepted = const {'p4': true},
+    this.plans = const {
+      'p4': ['coffee', 'Today 6:00 PM'],
+    },
+    this.matchWith = 'p3',
+    this.matchKind = const ['chai', 'Today 4:30 PM'],
+    this.userPosts = const [],
+    this.liked = const {},
+    this.comments = const {},
+    this.joined = const {'c2': true},
+    Map<String, List<ChatMessage>>? chat,
+    this.unread = const {},
+    this.activeChatPersonId,
+    this.isTyping = false,
+    this.visibleOnRadar = true,
+    this.socShowOnlyAfterCoffee = true,
+    this.currentLocationName,
+    this.latitude,
+    this.longitude,
+    this.locationPromptedThisSession = false,
+    this.currentNotification,
+    this.currentToast,
+  })  : me = me ?? UserProfile(),
+        chat = chat ?? defaultChat;
+
+  static const Map<String, List<ChatMessage>> defaultChat = {
+    'p4': [
+      ChatMessage(
+        f: 'them',
+        x: 'Hey Kartik! Saw you are in Vista Tower too. Loved your post on hiring.',
+        t: '5:12 PM',
+      ),
+      ChatMessage(
+        f: 'me',
+        x: 'Thank you! Would love to hear how Pixelmint hires designers.',
+        t: '5:14 PM',
+      ),
+      ChatMessage(
+        f: 'them',
+        x: 'Happy to. Ground floor café at 6?',
+        t: '5:15 PM',
+      ),
+    ],
+  };
+
+  int get pendingReceivedCount => inReq.values.where((v) => v == 'wait').length;
+  int get unreadChatsCount => unread.length;
+  List<PostItem> get allPosts => [...userPosts, ...kSamplePosts];
+  String get activeLocationName =>
+      (currentLocationName != null && currentLocationName!.isNotEmpty)
+          ? currentLocationName!
+          : kBuildings[me.buildingIndex].name;
+
+  AppState copyWith({
+    AppRoute? route,
+    int? mainTab,
+    UserProfile? me,
+    bool? onboarded,
+    bool? gotIn,
+    bool? refreshed,
+    bool? showHomeSkeleton,
+    int? obSlide,
+    int? setupStep,
+    String? roleFilter,
+    String? reqTab,
+    String? selectedKind,
+    String? selectedSlot,
+    Map<String, String>? sent,
+    Map<String, List<String>>? outNotes,
+    Map<String, String>? inReq,
+    Map<String, List<String>>? inNotes,
+    Map<String, bool>? accepted,
+    Map<String, List<String>>? plans,
+    String? matchWith,
+    List<String>? matchKind,
+    List<PostItem>? userPosts,
+    Map<String, bool>? liked,
+    Map<String, List<CommentItem>>? comments,
+    Map<String, bool>? joined,
+    Map<String, List<ChatMessage>>? chat,
+    Map<String, bool>? unread,
+    Object? activeChatPersonId = _unset,
+    bool? isTyping,
+    bool? visibleOnRadar,
+    bool? socShowOnlyAfterCoffee,
+    Object? currentLocationName = _unset,
+    Object? latitude = _unset,
+    Object? longitude = _unset,
+    bool? locationPromptedThisSession,
+    Object? currentNotification = _unset,
+    Object? currentToast = _unset,
+  }) {
+    return AppState(
+      route: route ?? this.route,
+      mainTab: mainTab ?? this.mainTab,
+      me: me ?? this.me,
+      onboarded: onboarded ?? this.onboarded,
+      gotIn: gotIn ?? this.gotIn,
+      refreshed: refreshed ?? this.refreshed,
+      showHomeSkeleton: showHomeSkeleton ?? this.showHomeSkeleton,
+      obSlide: obSlide ?? this.obSlide,
+      setupStep: setupStep ?? this.setupStep,
+      roleFilter: roleFilter ?? this.roleFilter,
+      reqTab: reqTab ?? this.reqTab,
+      selectedKind: selectedKind ?? this.selectedKind,
+      selectedSlot: selectedSlot ?? this.selectedSlot,
+      sent: sent ?? this.sent,
+      outNotes: outNotes ?? this.outNotes,
+      inReq: inReq ?? this.inReq,
+      inNotes: inNotes ?? this.inNotes,
+      accepted: accepted ?? this.accepted,
+      plans: plans ?? this.plans,
+      matchWith: matchWith ?? this.matchWith,
+      matchKind: matchKind ?? this.matchKind,
+      userPosts: userPosts ?? this.userPosts,
+      liked: liked ?? this.liked,
+      comments: comments ?? this.comments,
+      joined: joined ?? this.joined,
+      chat: chat ?? this.chat,
+      unread: unread ?? this.unread,
+      activeChatPersonId: identical(activeChatPersonId, _unset)
+          ? this.activeChatPersonId
+          : activeChatPersonId as String?,
+      isTyping: isTyping ?? this.isTyping,
+      visibleOnRadar: visibleOnRadar ?? this.visibleOnRadar,
+      socShowOnlyAfterCoffee: socShowOnlyAfterCoffee ?? this.socShowOnlyAfterCoffee,
+      currentLocationName: identical(currentLocationName, _unset)
+          ? this.currentLocationName
+          : currentLocationName as String?,
+      latitude: identical(latitude, _unset) ? this.latitude : latitude as double?,
+      longitude: identical(longitude, _unset) ? this.longitude : longitude as double?,
+      locationPromptedThisSession: locationPromptedThisSession ?? this.locationPromptedThisSession,
+      currentNotification: identical(currentNotification, _unset)
+          ? this.currentNotification
+          : currentNotification as AppNotificationData?,
+      currentToast: identical(currentToast, _unset)
+          ? this.currentToast
+          : currentToast as String?,
+    );
+  }
+}
+
+class AppNotifier extends Notifier<AppState> {
+  static const String _storageKey = 'brewnear-live-1';
+  static const String _permAskedKey = 'brewnear-loc-perm-asked';
+
+  Timer? _notifTimer;
+  Timer? _toastTimer;
+  Timer? _incomingTimer;
+  final Random _rng = Random();
+  bool _disposed = false;
+
+  // Navigation callbacks for notification taps
+  void Function(String personId)? onOpenMatchFromNotif;
+  void Function(String personId)? onOpenChatFromNotif;
+  VoidCallback? onOpenRequestsFromNotif;
+
+  @override
+  AppState build() {
+    _disposed = false;
+    ref.onDispose(() {
+      _disposed = true;
+      _notifTimer?.cancel();
+      _toastTimer?.cancel();
+      _incomingTimer?.cancel();
+    });
+    Future.microtask(init);
+    return AppState();
+  }
+
+  Future<void> init() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_disposed) return;
+      final raw = prefs.getString(_storageKey);
+      if (raw != null && raw.isNotEmpty) {
+        final data = jsonDecode(raw) as Map<String, dynamic>;
+        state = state.copyWith(
+          me: data['me'] is Map<String, dynamic>
+              ? UserProfile.fromJson(data['me'] as Map<String, dynamic>)
+              : null,
+          onboarded: data['onboarded'] as bool?,
+          gotIn: data['gotIn'] as bool?,
+          refreshed: data['refreshed'] as bool?,
+          visibleOnRadar: data['visible'] as bool?,
+          socShowOnlyAfterCoffee: data['socShow'] as bool?,
+          sent: data['sent'] is Map ? Map<String, String>.from(data['sent'] as Map) : null,
+          outNotes: data['outNotes'] is Map
+              ? (data['outNotes'] as Map).map(
+                  (k, v) => MapEntry(k as String, List<String>.from(v as List)),
+                )
+              : null,
+          inReq: data['inReq'] is Map ? Map<String, String>.from(data['inReq'] as Map) : null,
+          inNotes: data['inNotes'] is Map
+              ? (data['inNotes'] as Map).map(
+                  (k, v) => MapEntry(k as String, List<String>.from(v as List)),
+                )
+              : null,
+          accepted: data['accepted'] is Map ? Map<String, bool>.from(data['accepted'] as Map) : null,
+          liked: data['liked'] is Map ? Map<String, bool>.from(data['liked'] as Map) : null,
+          joined: data['joined'] is Map ? Map<String, bool>.from(data['joined'] as Map) : null,
+          unread: data['unread'] is Map ? Map<String, bool>.from(data['unread'] as Map) : null,
+          plans: data['plans'] is Map
+              ? (data['plans'] as Map).map(
+                  (k, v) => MapEntry(k as String, List<String>.from(v as List)),
+                )
+              : null,
+          userPosts: data['posts'] is List
+              ? (data['posts'] as List)
+                  .map((e) => PostItem.fromJson(e as Map<String, dynamic>))
+                  .toList()
+              : null,
+          comments: data['cmts'] is Map
+              ? (data['cmts'] as Map).map(
+                  (k, v) => MapEntry(
+                    k as String,
+                    (v as List).map((e) => CommentItem.fromJson(e as Map<String, dynamic>)).toList(),
+                  ),
+                )
+              : null,
+          chat: data['chat'] is Map
+              ? (data['chat'] as Map).map(
+                  (k, v) => MapEntry(
+                    k as String,
+                    (v as List).map((e) => ChatMessage.fromJson(e as Map<String, dynamic>)).toList(),
+                  ),
+                )
+              : null,
+        );
+      }
+    } catch (_) {
+      // Ignore corrupted state and use defaults
+    }
+    unawaited(_requestPermissionsOnFirstLaunch());
+  }
+
+  Future<void> _requestPermissionsOnFirstLaunch() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_disposed) return;
+      final alreadyAsked = prefs.getBool(_permAskedKey) ?? false;
+      if (alreadyAsked) return;
+
+      await prefs.setBool(_permAskedKey, true);
+
+      // 1. Location permission
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (_disposed) return;
+      if (permission == LocationPermission.whileInUse ||
+          permission == LocationPermission.always) {
+        await fetchAndUseCurrentLocation();
+      }
+
+      // 2. Gallery / Photos & Videos permission
+      if (_disposed) return;
+      final photoStatus = await Permission.photos.request();
+      if (photoStatus.isDenied && !_disposed) {
+        await Permission.storage.request();
+      }
+      if (!_disposed) {
+        await Permission.videos.request();
+      }
+    } catch (_) {
+      // Ignore on platforms/tests without plugin implementations
+    }
+  }
+
+  Future<void> _save() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final payload = {
+        'me': state.me.toJson(),
+        'onboarded': state.onboarded,
+        'gotIn': state.gotIn,
+        'refreshed': state.refreshed,
+        'visible': state.visibleOnRadar,
+        'socShow': state.socShowOnlyAfterCoffee,
+        'sent': state.sent,
+        'outNotes': state.outNotes,
+        'inReq': state.inReq,
+        'inNotes': state.inNotes,
+        'accepted': state.accepted,
+        'liked': state.liked,
+        'joined': state.joined,
+        'unread': state.unread,
+        'plans': state.plans,
+        'posts': state.userPosts.map((e) => e.toJson()).toList(),
+        'cmts': state.comments.map((k, v) => MapEntry(k, v.map((c) => c.toJson()).toList())),
+        'chat': state.chat.map((k, v) => MapEntry(k, v.map((m) => m.toJson()).toList())),
+      };
+      await prefs.setString(_storageKey, jsonEncode(payload));
+    } catch (_) {}
+  }
+
+  void finishSplash() {
+    if (state.route != AppRoute.splash) return;
+    if (state.onboarded) {
+      state = state.copyWith(route: AppRoute.main, showHomeSkeleton: true);
+      Future.delayed(const Duration(milliseconds: 750), () {
+        if (_disposed) return;
+        state = state.copyWith(showHomeSkeleton: false);
+      });
+      _scheduleIncomingRequest();
+    } else {
+      state = state.copyWith(route: AppRoute.onboard);
+    }
+  }
+
+  void _scheduleIncomingRequest() {
+    if (state.gotIn || _incomingTimer != null) return;
+    _incomingTimer = Timer(const Duration(seconds: 16), () {
+      if (_disposed || state.gotIn) return;
+      final nextInReq = {...state.inReq, 'p0': 'wait'};
+      final nextInNotes = {
+        ...state.inNotes,
+        'p0': [
+          'coffee',
+          'Today 5:30 PM',
+          'Hey! Saw your post about hiring. Coffee at the ground floor café?',
+        ],
+      };
+      state = state.copyWith(
+        gotIn: true,
+        inReq: nextInReq,
+        inNotes: nextInNotes,
+      );
+      _save();
+      showNotification(
+        AppNotificationData(
+          personId: 'p0',
+          title: 'Riya Malhotra wants a coffee',
+          body: 'Today 5:30 PM · Ground floor café',
+          onTap: () {
+            state = state.copyWith(
+              reqTab: 'in',
+              mainTab: 2,
+              route: AppRoute.main,
+            );
+            onOpenRequestsFromNotif?.call();
+          },
+        ),
+      );
+    });
+  }
+
+  void setTab(int idx) {
+    HapticFeedback.selectionClick();
+    state = state.copyWith(mainTab: idx);
+  }
+
+  void setReqTab(String key) {
+    state = state.copyWith(reqTab: key);
+  }
+
+  void setSetupStep(int step) {
+    state = state.copyWith(setupStep: step);
+  }
+
+  void backFromSetup() {
+    if (state.onboarded) {
+      state = state.copyWith(route: AppRoute.main, mainTab: 3);
+    } else {
+      state = state.copyWith(route: AppRoute.onboard);
+    }
+  }
+
+  void nextOnboarding() {
+    if (state.obSlide < 2) {
+      state = state.copyWith(obSlide: state.obSlide + 1);
+    } else {
+      state = state.copyWith(route: AppRoute.setup, setupStep: 0);
+    }
+  }
+
+  void skipToSetup() {
+    state = state.copyWith(route: AppRoute.setup, setupStep: 0);
+  }
+
+  void openEditProfile() {
+    state = state.copyWith(setupStep: 0, route: AppRoute.setup);
+  }
+
+  void updateProfileBasics({
+    required String name,
+    required String role,
+    required String co,
+  }) {
+    final nextMe = state.me.copyWith(
+      name: name.trim().isNotEmpty ? name.trim() : null,
+      role: role.trim().isNotEmpty ? role.trim() : null,
+      co: co.trim().isNotEmpty ? co.trim() : null,
+    );
+    state = state.copyWith(me: nextMe);
+    _save();
+  }
+
+  void updateProfilePhoto(String path) {
+    state = state.copyWith(me: state.me.copyWith(photoPath: path));
+    _save();
+    showToast('Photo updated');
+  }
+
+  void setBuilding(int idx) {
+    state = state.copyWith(
+      me: state.me.copyWith(buildingIndex: idx),
+      currentLocationName: null,
+    );
+    _save();
+  }
+
+  void markLocationPrompted() {
+    if (!state.locationPromptedThisSession) {
+      state = state.copyWith(locationPromptedThisSession: true);
+    }
+  }
+
+  void setCurrentLocation({required String name, double? lat, double? lng}) {
+    state = state.copyWith(
+      currentLocationName: name,
+      latitude: lat,
+      longitude: lng,
+      locationPromptedThisSession: true,
+    );
+    showToast('Location set to $name');
+  }
+
+  Future<String?> fetchAndUseCurrentLocation() async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        return 'Location services are turned off. Please enable GPS.';
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          return 'Location permission denied. Allow access or pick a tower below.';
+        }
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        return 'Location permission is permanently denied. Enable it in Settings.';
+      }
+
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+
+      String label = '${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}';
+      try {
+        final placemarks = await Geocoding().placemarkFromCoordinates(pos.latitude, pos.longitude);
+        if (placemarks.isNotEmpty) {
+          final p = placemarks.first;
+          final parts = [
+            if ((p.subLocality ?? '').isNotEmpty) p.subLocality!,
+            if ((p.locality ?? '').isNotEmpty) p.locality!,
+          ];
+          if (parts.isNotEmpty) {
+            label = parts.join(', ');
+          } else if ((p.name ?? '').isNotEmpty) {
+            label = p.name!;
+          }
+        }
+      } catch (_) {
+        // Keep coordinate fallback if reverse geocoding fails
+      }
+
+      if (_disposed) return null;
+      setCurrentLocation(name: label, lat: pos.latitude, lng: pos.longitude);
+      return null;
+    } catch (e) {
+      return 'Could not get current location. Try again or pick a tower below.';
+    }
+  }
+
+  void updateSocials({
+    required String li,
+    required String ig,
+    required String yt,
+    required String fb,
+  }) {
+    state = state.copyWith(
+      me: state.me.copyWith(
+        linkedin: li.trim(),
+        instagram: ig.trim(),
+        youtube: yt.trim(),
+        facebook: fb.trim(),
+      ),
+    );
+    _save();
+  }
+
+  void completeSetup() {
+    final wasOnboarded = state.onboarded;
+    state = state.copyWith(
+      setupStep: 0,
+      onboarded: true,
+      route: AppRoute.main,
+      mainTab: wasOnboarded ? 3 : 0,
+    );
+    if (wasOnboarded) {
+      showToast('Profile updated');
+    } else {
+      showToast('Profile ready. You are visible nearby.');
+      _scheduleIncomingRequest();
+    }
+    _save();
+  }
+
+  void setRoleFilter(String role) {
+    state = state.copyWith(roleFilter: role);
+  }
+
+  void toggleLike(String postId) {
+    final nowLiked = !(state.liked[postId] ?? false);
+    if (nowLiked) HapticFeedback.lightImpact();
+    state = state.copyWith(liked: {...state.liked, postId: nowLiked});
+    _save();
+  }
+
+  void addComment(String postId, String text) {
+    final clean = text.trim();
+    if (clean.isEmpty) return;
+    final list = [...(state.comments[postId] ?? <CommentItem>[])];
+    list.add(CommentItem(x: clean, ts: DateTime.now().millisecondsSinceEpoch));
+    state = state.copyWith(comments: {...state.comments, postId: list});
+    _save();
+  }
+
+  void addPost({
+    required String text,
+    String? imgPath,
+    List<PostMedia> media = const [],
+    String? commId,
+  }) {
+    final post = PostItem(
+      id: 'u${DateTime.now().millisecondsSinceEpoch}',
+      pid: 'me',
+      ts: DateTime.now().millisecondsSinceEpoch,
+      text: text.trim(),
+      imgPath: imgPath,
+      media: media,
+      comm: (commId != null && commId.isNotEmpty) ? commId : null,
+    );
+    state = state.copyWith(userPosts: [post, ...state.userPosts]);
+    _save();
+    showToast('Posted for people nearby');
+  }
+
+  Future<void> refreshFeed() async {
+    HapticFeedback.lightImpact();
+    await Future.delayed(const Duration(milliseconds: 900));
+    if (_disposed) return;
+    final fresh = !state.refreshed;
+    if (fresh) {
+      final post = PostItem(
+        id: 'r1',
+        pid: 'p6',
+        ts: DateTime.now().millisecondsSinceEpoch - 60000,
+        text: 'We are hiring 3 product designers at Talentra, 2 minutes from Vista Business Tower. Happy to chat over coffee if you or a friend are looking.',
+        likes: 12,
+        cm: 3,
+      );
+      state = state.copyWith(
+        refreshed: true,
+        userPosts: [post, ...state.userPosts],
+      );
+      _save();
+    }
+    showToast(fresh ? 'New posts nearby' : 'You are up to date');
+  }
+
+  void toggleJoinCommunity(String commId) {
+    final next = {...state.joined};
+    if (next[commId] == true) {
+      next.remove(commId);
+    } else {
+      next[commId] = true;
+      final c = kCommunities.firstWhere((e) => e.id == commId);
+      showToast('Joined ${c.name}');
+    }
+    state = state.copyWith(joined: next);
+    _save();
+  }
+
+  void sendCoffeeRequest(String personId, String kind, String slot, {String note = ''}) {
+    final p = personById(personId);
+    if (p == null) return;
+    final cleanNote = note.trim();
+    state = state.copyWith(
+      sent: {...state.sent, personId: kind},
+      outNotes: {
+        ...state.outNotes,
+        personId: [kind, slot, cleanNote],
+      },
+      selectedKind: kind,
+      selectedSlot: slot,
+    );
+    _save();
+    showToast('${kindById(kind).label} request sent to ${p.firstName}');
+
+    final delayMs = 4200 + _rng.nextInt(2500);
+    Future.delayed(Duration(milliseconds: delayMs), () {
+      if (_disposed || state.accepted[personId] == true) return;
+      final nextChat = {...state.chat};
+      if (!nextChat.containsKey(personId)) {
+        final initialMsgs = <ChatMessage>[];
+        if (cleanNote.isNotEmpty) {
+          initialMsgs.add(ChatMessage(f: 'me', x: cleanNote, t: nowTimeFormatted()));
+        }
+        initialMsgs.add(
+          ChatMessage(
+            f: 'them',
+            x: 'Hi ${state.me.firstName}! $slot works for me. See you there.',
+            t: nowTimeFormatted(),
+          ),
+        );
+        nextChat[personId] = initialMsgs;
+      }
+      state = state.copyWith(
+        accepted: {...state.accepted, personId: true},
+        matchWith: personId,
+        matchKind: [kind, slot],
+        plans: {
+          ...state.plans,
+          personId: [kind, slot],
+        },
+        unread: {...state.unread, personId: true},
+        chat: nextChat,
+      );
+      _save();
+      showNotification(
+        AppNotificationData(
+          personId: personId,
+          title: '${p.firstName} said yes to your ${kindById(kind).label.toLowerCase()}',
+          body: '$slot · tap to see the plan',
+          onTap: () => onOpenMatchFromNotif?.call(personId),
+        ),
+      );
+    });
+  }
+
+  void acceptIncomingRequest(String personId) {
+    final note = state.inNotes[personId] ??
+        (personId == 'p3' ? ['chai', 'Today 4:30 PM'] : ['coffee', 'Tomorrow 11 AM']);
+    final kindAndSlot = note.take(2).toList();
+    final nextChat = {...state.chat};
+    nextChat.putIfAbsent(personId, () => []);
+    HapticFeedback.mediumImpact();
+    state = state.copyWith(
+      inReq: {...state.inReq, personId: 'ok'},
+      accepted: {...state.accepted, personId: true},
+      matchWith: personId,
+      matchKind: kindAndSlot,
+      plans: {...state.plans, personId: kindAndSlot},
+      chat: nextChat,
+    );
+    _save();
+  }
+
+  void declineIncomingRequest(String personId) {
+    state = state.copyWith(inReq: {...state.inReq, personId: 'no'});
+    _save();
+    showToast('Declined quietly. They will not be told.');
+  }
+
+  void reschedulePlan(String personId, String slot) {
+    final current = state.plans[personId] ?? ['coffee', 'Today 6:00 PM'];
+    final kind = current.isNotEmpty ? current[0] : 'coffee';
+    state = state.copyWith(
+      plans: {
+        ...state.plans,
+        personId: [kind, slot],
+      },
+    );
+    _save();
+    showToast('Plan updated to $slot');
+  }
+
+  void openChat(String personId) {
+    final nextUnread = {...state.unread}..remove(personId);
+    final nextChat = {...state.chat};
+    nextChat.putIfAbsent(personId, () => []);
+    state = state.copyWith(
+      activeChatPersonId: personId,
+      unread: nextUnread,
+      chat: nextChat,
+    );
+    _save();
+  }
+
+  void closeChat() {
+    state = state.copyWith(activeChatPersonId: null);
+  }
+
+  static final List<MapEntry<RegExp, String>> _replyRules = [
+    MapEntry(RegExp(r'late|der', caseSensitive: false), 'No worries, take your time!'),
+    MapEntry(RegExp(r'caf|where|kaha', caseSensitive: false), 'Ground floor café, the one next to the lifts.'),
+    MapEntry(RegExp(r'way|aa raha|coming', caseSensitive: false), 'Great, grabbing a window table.'),
+    MapEntry(RegExp(r'see you|milte', caseSensitive: false), 'See you! ☕'),
+    MapEntry(RegExp(r'thank', caseSensitive: false), 'Anytime!'),
+  ];
+
+  static const List<String> _fallbackReplies = [
+    'Haha, perfect.',
+    'Sounds good! I will grab a window table.',
+    'Sure, bring your laptop, would love to see it.',
+    'See you there!',
+  ];
+
+  void sendChatMessage(String personId, String text) {
+    final clean = text.trim();
+    if (clean.isEmpty) return;
+    HapticFeedback.selectionClick();
+    final currentMsgs = [...(state.chat[personId] ?? <ChatMessage>[])];
+    currentMsgs.add(ChatMessage(f: 'me', x: clean, t: nowTimeFormatted()));
+    state = state.copyWith(
+      chat: {...state.chat, personId: currentMsgs},
+      isTyping: true,
+    );
+
+    String reply = _fallbackReplies[currentMsgs.length % _fallbackReplies.length];
+    for (final rule in _replyRules) {
+      if (rule.key.hasMatch(clean)) {
+        reply = rule.value;
+        break;
+      }
+    }
+
+    final delayMs = 1400 + _rng.nextInt(1200);
+    Future.delayed(Duration(milliseconds: delayMs), () {
+      if (_disposed) return;
+      final msgs = [...(state.chat[personId] ?? <ChatMessage>[])];
+      msgs.add(ChatMessage(f: 'them', x: reply, t: nowTimeFormatted()));
+      final isElsewhere = state.activeChatPersonId != personId;
+      state = state.copyWith(
+        isTyping: false,
+        chat: {...state.chat, personId: msgs},
+        unread: isElsewhere ? {...state.unread, personId: true} : state.unread,
+      );
+      if (isElsewhere) {
+        final p = personById(personId);
+        if (p != null) {
+          showNotification(
+            AppNotificationData(
+              personId: personId,
+              title: p.name,
+              body: reply,
+              onTap: () => onOpenChatFromNotif?.call(personId),
+            ),
+          );
+        }
+      }
+      _save();
+    });
+  }
+
+  void toggleVisibleOnRadar() {
+    final next = !state.visibleOnRadar;
+    state = state.copyWith(visibleOnRadar: next);
+    _save();
+    showToast(next ? 'You are visible on the radar' : 'You are hidden from the radar');
+  }
+
+  void toggleSocShowOnlyAfterCoffee() {
+    state = state.copyWith(socShowOnlyAfterCoffee: !state.socShowOnlyAfterCoffee);
+    _save();
+  }
+
+  void showNotification(AppNotificationData data) {
+    _notifTimer?.cancel();
+    HapticFeedback.mediumImpact();
+    state = state.copyWith(currentNotification: data);
+    _notifTimer = Timer(const Duration(milliseconds: 4800), () {
+      if (_disposed) return;
+      state = state.copyWith(currentNotification: null);
+    });
+  }
+
+  void dismissNotification() {
+    _notifTimer?.cancel();
+    state = state.copyWith(currentNotification: null);
+  }
+
+  void showToast(String message) {
+    _toastTimer?.cancel();
+    state = state.copyWith(currentToast: message);
+    _toastTimer = Timer(const Duration(milliseconds: 2200), () {
+      if (_disposed) return;
+      state = state.copyWith(currentToast: null);
+    });
+  }
+
+  Future<void> resetAll() async {
+    _incomingTimer?.cancel();
+    _incomingTimer = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_storageKey);
+    if (_disposed) return;
+    state = AppState(route: AppRoute.splash);
+  }
+}
+
+final appProvider = NotifierProvider<AppNotifier, AppState>(AppNotifier.new);

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/models.dart';
+import '../services/api_client.dart';
 import '../theme/app_theme.dart';
 
 /// BrewNear logo mark (espresso cup + 3 signal arcs)
@@ -164,7 +165,14 @@ class PersonAvatar extends StatelessWidget {
     Widget child;
     if (personId == 'me') {
       final photoPath = me?.photoPath ?? '';
-      if (photoPath.isNotEmpty && File(photoPath).existsSync()) {
+      if (photoPath.startsWith('/uploads/') || photoPath.startsWith('http')) {
+        child = Image.network(
+          ApiClient.resolveMediaUrl(photoPath),
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+        );
+      } else if (photoPath.isNotEmpty && File(photoPath).existsSync()) {
         child = Image.file(
           File(photoPath),
           width: size,
@@ -580,6 +588,14 @@ class _ScenePainter extends CustomPainter {
 
 /// Radar background painter (roads, radial glow, concentric rings, center building)
 class RadarBackgroundPainter extends CustomPainter {
+  final double pulseProgress;
+  final bool isScanning;
+
+  const RadarBackgroundPainter({
+    this.pulseProgress = 0.0,
+    this.isScanning = false,
+  });
+
   @override
   void paint(Canvas canvas, Size size) {
     final sx = size.width / 390.0;
@@ -664,10 +680,44 @@ class RadarBackgroundPainter extends CustomPainter {
       canvas.drawRect(Rect.fromLTWH(200, 134.0 + r * 9, 5, 5), Paint()..color = const Color(0xFFFAF6F0));
     }
 
-    // Center user dot
-    canvas.drawCircle(const Offset(195, 172), 7, Paint()..color = AppColors.brand);
+    // Center user dot + continuous expanding sonar pulse & rotating sweep
+    const userDot = Offset(195, 172);
+    for (int i = 0; i < 2; i++) {
+      final t = (pulseProgress + i * 0.5) % 1.0;
+      final radius = 10.0 + t * 145.0;
+      final alpha = (1.0 - t) * (isScanning ? 0.48 : 0.28);
+      canvas.drawCircle(
+        userDot,
+        radius,
+        Paint()
+          ..color = AppColors.brand.withValues(alpha: alpha)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = isScanning ? 2.2 : 1.5,
+      );
+    }
+
+    final sweepAngle = pulseProgress * 2 * math.pi;
+    final sweepRect = Rect.fromCircle(center: userDot, radius: 150);
+    canvas.drawArc(
+      sweepRect,
+      sweepAngle,
+      0.95,
+      true,
+      Paint()
+        ..shader = SweepGradient(
+          startAngle: 0,
+          endAngle: 0.95,
+          colors: [
+            AppColors.brand.withValues(alpha: 0.0),
+            AppColors.brand.withValues(alpha: isScanning ? 0.28 : 0.16),
+          ],
+          transform: GradientRotation(sweepAngle),
+        ).createShader(sweepRect),
+    );
+
+    canvas.drawCircle(userDot, 7, Paint()..color = AppColors.brand);
     canvas.drawCircle(
-      const Offset(195, 172),
+      userDot,
       7,
       Paint()
         ..color = Colors.white
@@ -679,5 +729,6 @@ class RadarBackgroundPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant RadarBackgroundPainter oldDelegate) =>
+      oldDelegate.pulseProgress != pulseProgress || oldDelegate.isScanning != isScanning;
 }

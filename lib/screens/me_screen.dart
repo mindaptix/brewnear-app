@@ -499,7 +499,7 @@ class PrivacyScreen extends ConsumerWidget {
               final text = ctrl.text.trim();
               Navigator.of(ctx).pop();
               if (text.isNotEmpty) {
-                notifier.showToast('Report sent. Thank you!');
+                notifier.submitReport(text);
               }
             },
             child: const Text('Send', style: TextStyle(color: AppColors.brandDeep, fontWeight: FontWeight.w800)),

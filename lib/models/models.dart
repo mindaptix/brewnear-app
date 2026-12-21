@@ -54,6 +54,32 @@ class Person {
   });
 
   String get firstName => name.split(' ').first;
+
+  factory Person.fromJson(Map<String, dynamic> j) {
+    final socRaw = j['soc'] is Map ? Map<String, dynamic>.from(j['soc'] as Map) : const <String, dynamic>{};
+    final pastRaw = (j['past'] as List?) ?? const [];
+    return Person(
+      id: j['id'] as String,
+      name: j['name'] as String? ?? 'Unknown',
+      role: j['role'] as String? ?? 'Professional',
+      co: j['co'] as String? ?? '',
+      b: j['b'] as int? ?? 0,
+      fl: j['fl'] as int? ?? 1,
+      dist: j['dist'] as int? ?? 100,
+      ang: (j['ang'] as num?)?.toDouble() ?? 0.0,
+      look: (j['look'] as List?) ?? const [0, 'short', 0, 0, 0],
+      soc: socRaw.map((k, v) => MapEntry(k, v == true)),
+      tags: (j['tags'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+      bio: j['bio'] as String? ?? '',
+      past: pastRaw
+          .whereType<Map>()
+          .map((e) => PastRole(e['title']?.toString() ?? '', e['company']?.toString() ?? ''))
+          .toList(),
+      coffees: j['coffees'] as int? ?? 0,
+      open: j['open'] as bool? ?? true,
+      hasPhotoAsset: j['hasPhotoAsset'] as bool? ?? true,
+    );
+  }
 }
 
 class Community {

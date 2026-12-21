@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -28,7 +29,8 @@ class _AskSheetState extends ConsumerState<AskSheet> {
     _slot = state.selectedSlot;
     final buildingName = state.activeLocationName;
     _noteCtrl = TextEditingController(
-      text: 'Hi ${widget.person.firstName}, I work in $buildingName. Would love to hear about ${widget.person.co}.',
+      text:
+          'Hi ${widget.person.firstName}, I work in $buildingName. Would love to hear about ${widget.person.co}.',
     );
   }
 
@@ -76,11 +78,17 @@ class _AskSheetState extends ConsumerState<AskSheet> {
                     children: [
                       Text(
                         'Ask ${p.firstName} out for…',
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                       Text(
                         '${p.role} · ${formatDist(p.dist)} away',
-                        style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.muted,
+                        ),
                       ),
                     ],
                   ),
@@ -88,7 +96,14 @@ class _AskSheetState extends ConsumerState<AskSheet> {
               ],
             ),
             const SizedBox(height: 16),
-            const Text('What', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink2)),
+            const Text(
+              'What',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink2,
+              ),
+            ),
             const SizedBox(height: 8),
             GridView.count(
               crossAxisCount: 2,
@@ -127,8 +142,20 @@ class _AskSheetState extends ConsumerState<AskSheet> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(k.label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                            Text(k.sub, style: const TextStyle(fontSize: 11.5, color: AppColors.ink2)),
+                            Text(
+                              k.label,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              k.sub,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.ink2,
+                              ),
+                            ),
                           ],
                         ),
                       ],
@@ -138,7 +165,14 @@ class _AskSheetState extends ConsumerState<AskSheet> {
               }).toList(),
             ),
             const SizedBox(height: 16),
-            const Text('When', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink2)),
+            const Text(
+              'When',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink2,
+              ),
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -148,11 +182,16 @@ class _AskSheetState extends ConsumerState<AskSheet> {
                 return GestureDetector(
                   onTap: () => setState(() => _slot = slot),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: on ? AppColors.esp : AppColors.surface,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: on ? AppColors.esp : AppColors.line),
+                      border: Border.all(
+                        color: on ? AppColors.esp : AppColors.line,
+                      ),
                     ),
                     child: Text(
                       slot,
@@ -167,7 +206,14 @@ class _AskSheetState extends ConsumerState<AskSheet> {
               }).toList(),
             ),
             const SizedBox(height: 16),
-            const Text('Note', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink2)),
+            const Text(
+              'Note',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink2,
+              ),
+            ),
             const SizedBox(height: 6),
             TextField(
               controller: _noteCtrl,
@@ -182,11 +228,17 @@ class _AskSheetState extends ConsumerState<AskSheet> {
                 contentPadding: const EdgeInsets.all(14),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: AppColors.line, width: 1.5),
+                  borderSide: const BorderSide(
+                    color: AppColors.line,
+                    width: 1.5,
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: AppColors.brand, width: 1.5),
+                  borderSide: const BorderSide(
+                    color: AppColors.brand,
+                    width: 1.5,
+                  ),
                 ),
               ),
             ),
@@ -196,7 +248,9 @@ class _AskSheetState extends ConsumerState<AskSheet> {
               icon: Icons.send_rounded,
               fullWidth: true,
               onTap: () {
-                ref.read(appProvider.notifier).sendCoffeeRequest(
+                ref
+                    .read(appProvider.notifier)
+                    .sendCoffeeRequest(
                       p.id,
                       _kind,
                       _slot,

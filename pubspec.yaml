@@ -41,6 +41,7 @@ dependencies:
   geocoding: ^5.1.0
   video_player: ^2.14.1
   permission_handler: ^13.1.1
+  http: ^1.7.0
 
 dev_dependencies:
   flutter_test:

@@ -224,6 +224,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           style: TextStyle(fontSize: 14.5, color: AppColors.muted),
         ),
         const SizedBox(height: 18),
+        BrewButton(
+          label: 'Use current GPS location',
+          icon: Icons.my_location_rounded,
+          variant: BrewButtonVariant.ghost,
+          fullWidth: true,
+          onTap: () => ref.read(appProvider.notifier).fetchAndUseCurrentLocation(),
+        ),
+        const SizedBox(height: 14),
         ...kBuildings.map((b) {
           final isOn = b.index == selected;
           return GestureDetector(

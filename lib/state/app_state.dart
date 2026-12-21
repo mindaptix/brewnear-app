@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
+import '../services/api_client.dart';
 
 enum AppRoute { splash, onboard, setup, main }
 
@@ -27,8 +28,10 @@ class AppState {
   final int obSlide;
   final int setupStep;
 
-  // Nearby filter
+  // Nearby filter & live discovery
   final String roleFilter;
+  final List<Person> nearbyPeople;
+  final bool isScanningNearby;
 
   // Requests & Match
   final String reqTab; // 'in' or 'out'
@@ -82,6 +85,8 @@ class AppState {
     this.obSlide = 0,
     this.setupStep = 0,
     this.roleFilter = 'All',
+    this.nearbyPeople = kPeople,
+    this.isScanningNearby = false,
     this.reqTab = 'in',
     this.selectedKind = 'coffee',
     this.selectedSlot = 'Today 6:00 PM',
@@ -153,6 +158,8 @@ class AppState {
     int? obSlide,
     int? setupStep,
     String? roleFilter,
+    List<Person>? nearbyPeople,
+    bool? isScanningNearby,
     String? reqTab,
     String? selectedKind,
     String? selectedSlot,
@@ -192,6 +199,8 @@ class AppState {
       obSlide: obSlide ?? this.obSlide,
       setupStep: setupStep ?? this.setupStep,
       roleFilter: roleFilter ?? this.roleFilter,
+      nearbyPeople: nearbyPeople ?? this.nearbyPeople,
+      isScanningNearby: isScanningNearby ?? this.isScanningNearby,
       reqTab: reqTab ?? this.reqTab,
       selectedKind: selectedKind ?? this.selectedKind,
       selectedSlot: selectedSlot ?? this.selectedSlot,
@@ -239,6 +248,8 @@ class AppNotifier extends Notifier<AppState> {
   Timer? _toastTimer;
   Timer? _incomingTimer;
   final Random _rng = Random();
+  final ApiClient _api = ApiClient();
+  bool _backendOnline = false;
   bool _disposed = false;
 
   // Navigation callbacks for notification taps
@@ -323,6 +334,108 @@ class AppNotifier extends Notifier<AppState> {
       // Ignore corrupted state and use defaults
     }
     unawaited(_requestPermissionsOnFirstLaunch());
+    unawaited(_syncFromBackend());
+  }
+
+  Future<void> _syncFromBackend() async {
+    try {
+      await _api.demoLogin();
+      if (_disposed) return;
+      _backendOnline = true;
+
+      final results = await Future.wait([
+        _api.getMe(),
+        _api.getRequests(),
+        _api.getUpcomingPlans(),
+        _api.getPosts(),
+        _api.getCommunities(),
+      ]);
+      if (_disposed) return;
+
+      final meData = results[0];
+      final reqData = results[1];
+      final plansData = results[2];
+      final postsData = results[3];
+      final commData = results[4];
+
+      final nextMe = UserProfile.fromJson(meData);
+      final nextInReq = <String, String>{};
+      final nextInNotes = <String, List<String>>{};
+      for (final r in (reqData['incoming'] as List? ?? const [])) {
+        final m = r as Map<String, dynamic>;
+        final pid = m['personId'] as String;
+        nextInReq[pid] = m['status'] as String? ?? 'wait';
+        nextInNotes[pid] = [
+          m['kind'] as String? ?? 'coffee',
+          m['slot'] as String? ?? 'Today 6:00 PM',
+          m['note'] as String? ?? '',
+        ];
+      }
+
+      final nextSent = <String, String>{};
+      final nextOutNotes = <String, List<String>>{};
+      for (final r in (reqData['outgoing'] as List? ?? const [])) {
+        final m = r as Map<String, dynamic>;
+        final pid = m['personId'] as String;
+        nextSent[pid] = m['kind'] as String? ?? 'coffee';
+        nextOutNotes[pid] = [
+          m['kind'] as String? ?? 'coffee',
+          m['slot'] as String? ?? 'Today 6:00 PM',
+          m['note'] as String? ?? '',
+        ];
+      }
+
+      final nextAccepted = <String, bool>{};
+      final nextPlans = <String, List<String>>{};
+      for (final p in (plansData['plans'] as List? ?? const [])) {
+        final m = p as Map<String, dynamic>;
+        final pid = m['personId'] as String;
+        nextAccepted[pid] = true;
+        nextPlans[pid] = [
+          m['kind'] as String? ?? 'coffee',
+          m['slot'] as String? ?? 'Today 6:00 PM',
+        ];
+      }
+
+      final nextLiked = <String, bool>{};
+      final backendPosts = <PostItem>[];
+      for (final rawPost in (postsData['posts'] as List? ?? const [])) {
+        final m = rawPost as Map<String, dynamic>;
+        final post = PostItem.fromJson(m);
+        backendPosts.add(post);
+        if (m['isLiked'] == true) {
+          nextLiked[post.id] = true;
+        }
+      }
+
+      final nextJoined = <String, bool>{};
+      for (final rawComm in (commData['communities'] as List? ?? const [])) {
+        final m = rawComm as Map<String, dynamic>;
+        if (m['joined'] == true) {
+          nextJoined[m['id'] as String] = true;
+        }
+      }
+
+      // Separate non-sample posts into userPosts so allPosts doesn't duplicate kSamplePosts
+      final sampleIds = kSamplePosts.map((e) => e.id).toSet();
+      final customPosts = backendPosts.where((p) => !sampleIds.contains(p.id)).toList();
+
+      state = state.copyWith(
+        me: nextMe,
+        inReq: nextInReq.isNotEmpty ? nextInReq : state.inReq,
+        inNotes: nextInNotes.isNotEmpty ? nextInNotes : state.inNotes,
+        sent: nextSent,
+        outNotes: nextOutNotes,
+        accepted: nextAccepted.isNotEmpty ? nextAccepted : state.accepted,
+        plans: nextPlans.isNotEmpty ? nextPlans : state.plans,
+        userPosts: customPosts,
+        liked: {...state.liked, ...nextLiked},
+        joined: nextJoined.isNotEmpty ? nextJoined : state.joined,
+      );
+      _save();
+    } catch (_) {
+      _backendOnline = false;
+    }
   }
 
   Future<void> _requestPermissionsOnFirstLaunch() async {
@@ -440,6 +553,43 @@ class AppNotifier extends Notifier<AppState> {
   void setTab(int idx) {
     HapticFeedback.selectionClick();
     state = state.copyWith(mainTab: idx);
+    if (idx == 1) {
+      unawaited(scanNearby());
+    }
+  }
+
+  Future<void> scanNearby({String? role}) async {
+    if (state.isScanningNearby) return;
+    final activeRole = role ?? state.roleFilter;
+    state = state.copyWith(isScanningNearby: true);
+
+    List<Person>? fetched;
+    final scanDelay = Future<void>.delayed(const Duration(milliseconds: 950));
+    try {
+      if (!_backendOnline) {
+        await _api.demoLogin();
+        _backendOnline = true;
+      }
+      final res = await _api.getNearby(
+        role: activeRole,
+        lat: state.latitude,
+        lng: state.longitude,
+      );
+      final rawList = res['people'] as List? ?? const [];
+      fetched = rawList
+          .whereType<Map<String, dynamic>>()
+          .map(Person.fromJson)
+          .toList();
+    } catch (_) {
+      // Keep local kPeople fallback when offline
+    }
+
+    await scanDelay;
+    if (_disposed) return;
+    state = state.copyWith(
+      isScanningNearby: false,
+      nearbyPeople: fetched ?? state.nearbyPeople,
+    );
   }
 
   void setReqTab(String key) {
@@ -486,12 +636,27 @@ class AppNotifier extends Notifier<AppState> {
     );
     state = state.copyWith(me: nextMe);
     _save();
+    if (_backendOnline) {
+      unawaited(_api.updateMe({
+        'name': nextMe.name,
+        'role': nextMe.role,
+        'co': nextMe.co,
+      }).catchError((_) => <String, dynamic>{}));
+    }
   }
 
   void updateProfilePhoto(String path) {
     state = state.copyWith(me: state.me.copyWith(photoPath: path));
     _save();
     showToast('Photo updated');
+    if (_backendOnline) {
+      unawaited(_api.uploadProfilePhoto(path).then((url) {
+        if (url != null && !_disposed) {
+          state = state.copyWith(me: state.me.copyWith(photoPath: url));
+          _save();
+        }
+      }).catchError((_) {}));
+    }
   }
 
   void setBuilding(int idx) {
@@ -500,6 +665,12 @@ class AppNotifier extends Notifier<AppState> {
       currentLocationName: null,
     );
     _save();
+    if (_backendOnline) {
+      unawaited(_api.updateLocation(
+        buildingIndex: idx,
+        currentLocationName: null,
+      ).catchError((_) => <String, dynamic>{}));
+    }
   }
 
   void markLocationPrompted() {
@@ -516,6 +687,56 @@ class AppNotifier extends Notifier<AppState> {
       locationPromptedThisSession: true,
     );
     showToast('Location set to $name');
+    if (_backendOnline) {
+      unawaited(_api.updateLocation(
+        latitude: lat,
+        longitude: lng,
+        currentLocationName: name,
+      ).catchError((_) => <String, dynamic>{}));
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchNearbyPlaces() async {
+    try {
+      double? lat = state.latitude;
+      double? lng = state.longitude;
+      if (lat == null || lng == null) {
+        final perm = await Geolocator.checkPermission();
+        if (perm == LocationPermission.whileInUse || perm == LocationPermission.always) {
+          final pos = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.medium,
+              timeLimit: Duration(seconds: 6),
+            ),
+          );
+          lat = pos.latitude;
+          lng = pos.longitude;
+        }
+      }
+      if (lat == null || lng == null) return const [];
+      if (!_backendOnline) {
+        await _api.demoLogin();
+        _backendOnline = true;
+      }
+      final res = await _api.getNearbyPlaces(lat: lat, lng: lng);
+      return (res['places'] as List? ?? const []).whereType<Map<String, dynamic>>().toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> searchRealPlaces(String query) async {
+    try {
+      if (query.trim().length < 2) return const [];
+      if (!_backendOnline) {
+        await _api.demoLogin();
+        _backendOnline = true;
+      }
+      final res = await _api.searchPlaces(query);
+      return (res['places'] as List? ?? const []).whereType<Map<String, dynamic>>().toList();
+    } catch (_) {
+      return const [];
+    }
   }
 
   Future<String?> fetchAndUseCurrentLocation() async {
@@ -586,6 +807,14 @@ class AppNotifier extends Notifier<AppState> {
       ),
     );
     _save();
+    if (_backendOnline) {
+      unawaited(_api.updateMe({
+        'linkedin': li.trim(),
+        'instagram': ig.trim(),
+        'youtube': yt.trim(),
+        'facebook': fb.trim(),
+      }).catchError((_) => <String, dynamic>{}));
+    }
   }
 
   void completeSetup() {
@@ -614,6 +843,9 @@ class AppNotifier extends Notifier<AppState> {
     if (nowLiked) HapticFeedback.lightImpact();
     state = state.copyWith(liked: {...state.liked, postId: nowLiked});
     _save();
+    if (_backendOnline) {
+      unawaited(_api.toggleLike(postId).catchError((_) => <String, dynamic>{}));
+    }
   }
 
   void addComment(String postId, String text) {
@@ -623,6 +855,9 @@ class AppNotifier extends Notifier<AppState> {
     list.add(CommentItem(x: clean, ts: DateTime.now().millisecondsSinceEpoch));
     state = state.copyWith(comments: {...state.comments, postId: list});
     _save();
+    if (_backendOnline) {
+      unawaited(_api.addComment(postId, clean).catchError((_) => <String, dynamic>{}));
+    }
   }
 
   void addPost({
@@ -643,10 +878,49 @@ class AppNotifier extends Notifier<AppState> {
     state = state.copyWith(userPosts: [post, ...state.userPosts]);
     _save();
     showToast('Posted for people nearby');
+    if (_backendOnline) {
+      unawaited(_uploadAndCreatePost(post));
+    }
+  }
+
+  Future<void> _uploadAndCreatePost(PostItem post) async {
+    try {
+      final uploadedMedia = <Map<String, dynamic>>[];
+      String? uploadedImgPath = post.imgPath;
+      for (final m in post.media) {
+        if (m.filePath != null && m.filePath!.isNotEmpty && !m.filePath!.startsWith('/uploads/')) {
+          final res = await _api.uploadMedia(m.filePath!);
+          final url = res['filePath'] as String?;
+          if (url != null) {
+            if (m.type == PostMediaType.image && uploadedImgPath == m.filePath) {
+              uploadedImgPath = url;
+            }
+            uploadedMedia.add({
+              'type': m.type.name,
+              'filePath': url,
+              'durationLabel': m.durationLabel,
+            });
+          }
+        } else {
+          uploadedMedia.add(m.toJson());
+        }
+      }
+      await _api.createPost(
+        text: post.text,
+        imgPath: uploadedImgPath,
+        commId: post.comm,
+        media: uploadedMedia,
+      );
+    } catch (_) {}
   }
 
   Future<void> refreshFeed() async {
     HapticFeedback.lightImpact();
+    if (_backendOnline) {
+      await _syncFromBackend();
+      if (!_disposed) showToast('Feed synced');
+      return;
+    }
     await Future.delayed(const Duration(milliseconds: 900));
     if (_disposed) return;
     final fresh = !state.refreshed;
@@ -679,6 +953,9 @@ class AppNotifier extends Notifier<AppState> {
     }
     state = state.copyWith(joined: next);
     _save();
+    if (_backendOnline) {
+      unawaited(_api.toggleJoinCommunity(commId).catchError((_) => <String, dynamic>{}));
+    }
   }
 
   void sendCoffeeRequest(String personId, String kind, String slot, {String note = ''}) {
@@ -696,6 +973,14 @@ class AppNotifier extends Notifier<AppState> {
     );
     _save();
     showToast('${kindById(kind).label} request sent to ${p.firstName}');
+    if (_backendOnline) {
+      unawaited(_api.sendRequest(
+        toUserId: personId,
+        kind: kind,
+        slot: slot,
+        note: cleanNote,
+      ).catchError((_) => <String, dynamic>{}));
+    }
 
     final delayMs = 4200 + _rng.nextInt(2500);
     Future.delayed(Duration(milliseconds: delayMs), () {
@@ -754,12 +1039,18 @@ class AppNotifier extends Notifier<AppState> {
       chat: nextChat,
     );
     _save();
+    if (_backendOnline) {
+      unawaited(_api.acceptRequest(personId).catchError((_) => <String, dynamic>{}));
+    }
   }
 
   void declineIncomingRequest(String personId) {
     state = state.copyWith(inReq: {...state.inReq, personId: 'no'});
     _save();
     showToast('Declined quietly. They will not be told.');
+    if (_backendOnline) {
+      unawaited(_api.declineRequest(personId).catchError((_) => <String, dynamic>{}));
+    }
   }
 
   void reschedulePlan(String personId, String slot) {
@@ -773,6 +1064,9 @@ class AppNotifier extends Notifier<AppState> {
     );
     _save();
     showToast('Plan updated to $slot');
+    if (_backendOnline) {
+      unawaited(_api.reschedulePlan(personId, slot).catchError((_) => <String, dynamic>{}));
+    }
   }
 
   void openChat(String personId) {
@@ -785,6 +1079,18 @@ class AppNotifier extends Notifier<AppState> {
       chat: nextChat,
     );
     _save();
+    if (_backendOnline) {
+      unawaited(_api.getMessages(personId).then((res) {
+        if (_disposed) return;
+        final msgs = (res['messages'] as List? ?? const [])
+            .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
+            .toList();
+        if (msgs.isNotEmpty) {
+          state = state.copyWith(chat: {...state.chat, personId: msgs});
+          _save();
+        }
+      }).catchError((_) {}));
+    }
   }
 
   void closeChat() {
@@ -816,6 +1122,9 @@ class AppNotifier extends Notifier<AppState> {
       chat: {...state.chat, personId: currentMsgs},
       isTyping: true,
     );
+    if (_backendOnline) {
+      unawaited(_api.sendMessage(personId, clean).catchError((_) => <String, dynamic>{}));
+    }
 
     String reply = _fallbackReplies[currentMsgs.length % _fallbackReplies.length];
     for (final rule in _replyRules) {
@@ -858,11 +1167,27 @@ class AppNotifier extends Notifier<AppState> {
     state = state.copyWith(visibleOnRadar: next);
     _save();
     showToast(next ? 'You are visible on the radar' : 'You are hidden from the radar');
+    if (_backendOnline) {
+      unawaited(_api.updateMe({'visibleOnRadar': next}).catchError((_) => <String, dynamic>{}));
+    }
   }
 
   void toggleSocShowOnlyAfterCoffee() {
-    state = state.copyWith(socShowOnlyAfterCoffee: !state.socShowOnlyAfterCoffee);
+    final next = !state.socShowOnlyAfterCoffee;
+    state = state.copyWith(socShowOnlyAfterCoffee: next);
     _save();
+    if (_backendOnline) {
+      unawaited(_api.updateMe({'socShowOnlyAfterCoffee': next}).catchError((_) => <String, dynamic>{}));
+    }
+  }
+
+  void submitReport(String details) {
+    final clean = details.trim();
+    if (clean.isEmpty) return;
+    showToast('Report sent. Thank you!');
+    if (_backendOnline) {
+      unawaited(_api.submitReport(clean).catchError((_) => <String, dynamic>{}));
+    }
   }
 
   void showNotification(AppNotificationData data) {

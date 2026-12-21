@@ -59,15 +59,19 @@ void main() {
     // Let splash timer + home skeleton + bottom sheet slide-up finish
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 800));
-    await tester.pumpAndSettle();
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(find.text('Where are you right now?'), findsOneWidget);
     expect(find.text('Use current location'), findsOneWidget);
 
     // Closing the sheet dismisses the prompt
     await tester.tap(find.byIcon(Icons.close_rounded));
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     await tester.pump(const Duration(seconds: 20));
-    await tester.pumpAndSettle();
 
     expect(find.text('Where are you right now?'), findsNothing);
   });

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 import '../models/models.dart';
+import '../services/api_client.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -514,15 +515,27 @@ class _MediaSlideState extends State<_MediaSlide> {
   void initState() {
     super.initState();
     final m = widget.media;
-    if (m.type == PostMediaType.video && m.filePath != null && File(m.filePath!).existsSync()) {
-      _videoCtrl = VideoPlayerController.file(File(m.filePath!))
-        ..initialize().then((_) {
-          if (mounted) {
-            _videoCtrl?.setLooping(true);
-            _videoCtrl?.play();
-            setState(() => _playing = true);
-          }
-        });
+    if (m.type == PostMediaType.video && m.filePath != null) {
+      if (m.filePath!.startsWith('/uploads/') || m.filePath!.startsWith('http')) {
+        _videoCtrl = VideoPlayerController.networkUrl(
+          Uri.parse(ApiClient.resolveMediaUrl(m.filePath!)),
+        )..initialize().then((_) {
+            if (mounted) {
+              _videoCtrl?.setLooping(true);
+              _videoCtrl?.play();
+              setState(() => _playing = true);
+            }
+          });
+      } else if (File(m.filePath!).existsSync()) {
+        _videoCtrl = VideoPlayerController.file(File(m.filePath!))
+          ..initialize().then((_) {
+            if (mounted) {
+              _videoCtrl?.setLooping(true);
+              _videoCtrl?.play();
+              setState(() => _playing = true);
+            }
+          });
+      }
     }
   }
 
@@ -645,8 +658,13 @@ class _MediaThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (media.filePath != null && File(media.filePath!).existsSync()) {
-      return Image.file(File(media.filePath!), fit: BoxFit.cover);
+    if (media.filePath != null) {
+      if (media.filePath!.startsWith('/uploads/') || media.filePath!.startsWith('http')) {
+        return Image.network(ApiClient.resolveMediaUrl(media.filePath!), fit: BoxFit.cover);
+      }
+      if (File(media.filePath!).existsSync()) {
+        return Image.file(File(media.filePath!), fit: BoxFit.cover);
+      }
     }
     if (media.assetPath != null) {
       return Image.asset(media.assetPath!, fit: BoxFit.cover);

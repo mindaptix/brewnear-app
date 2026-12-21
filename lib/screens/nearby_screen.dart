@@ -7,7 +7,7 @@ import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/illustrations.dart';
 
-class NearbyScreen extends ConsumerWidget {
+class NearbyScreen extends ConsumerStatefulWidget {
   final ValueChanged<Person> onOpenPerson;
   final ValueChanged<Person> onAskPerson;
 
@@ -17,10 +17,31 @@ class NearbyScreen extends ConsumerWidget {
     required this.onAskPerson,
   });
 
-  static const List<String> _roles = ['All', 'Open now', 'Founders', 'Engineering', 'Design', 'Sales'];
+  @override
+  ConsumerState<NearbyScreen> createState() => _NearbyScreenState();
+}
 
-  List<Person> _filteredPeople(String roleFilter) {
-    var list = [...kPeople]..sort((a, b) => a.dist.compareTo(b.dist));
+class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerProviderStateMixin {
+  static const List<String> _roles = ['All', 'Open now', 'Founders', 'Engineering', 'Design', 'Sales'];
+  late final AnimationController _radarCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _radarCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _radarCtrl.dispose();
+    super.dispose();
+  }
+
+  List<Person> _filteredPeople(List<Person> source, String roleFilter) {
+    var list = [...source]..sort((a, b) => a.dist.compareTo(b.dist));
     switch (roleFilter) {
       case 'Open now':
         list = list.where((p) => p.open).toList();
@@ -37,10 +58,10 @@ class NearbyScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final state = ref.watch(appProvider);
     final notifier = ref.read(appProvider.notifier);
-    final list = _filteredPeople(state.roleFilter);
+    final list = _filteredPeople(state.nearbyPeople, state.roleFilter);
 
     return Column(
       children: [
@@ -67,14 +88,19 @@ class NearbyScreen extends ConsumerWidget {
                 ),
               ),
               AppIconButton(
-                icon: Icons.tune_rounded,
-                onTap: () {
-                  if (state.roleFilter != 'All') {
+                icon: Icons.radar_rounded,
+                onTap: () => notifier.scanNearby(),
+              ),
+              if (state.roleFilter != 'All') ...[
+                const SizedBox(width: 8),
+                AppIconButton(
+                  icon: Icons.tune_rounded,
+                  onTap: () {
                     notifier.setRoleFilter('All');
                     notifier.showToast('Filter reset');
-                  }
-                },
-              ),
+                  },
+                ),
+              ],
             ],
           ),
         ),
@@ -124,7 +150,10 @@ class NearbyScreen extends ConsumerWidget {
                     final r = _roles[i];
                     final on = state.roleFilter == r;
                     return GestureDetector(
-                      onTap: () => notifier.setRoleFilter(r),
+                      onTap: () {
+                        notifier.setRoleFilter(r);
+                        notifier.scanNearby(role: r);
+                      },
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
@@ -167,7 +196,61 @@ class NearbyScreen extends ConsumerWidget {
                   builder: (context, constraints) {
                     return Stack(
                       children: [
-                        Positioned.fill(child: CustomPaint(painter: RadarBackgroundPainter())),
+                        Positioned.fill(
+                          child: AnimatedBuilder(
+                            animation: _radarCtrl,
+                            builder: (_, _) => CustomPaint(
+                              painter: RadarBackgroundPainter(
+                                pulseProgress: _radarCtrl.value,
+                                isScanning: state.isScanningNearby,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (state.isScanningNearby)
+                          Positioned(
+                            top: 12,
+                            left: 0,
+                            right: 0,
+                            child: Center(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: AppColors.esp,
+                                  borderRadius: BorderRadius.circular(999),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.16),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 13,
+                                      height: 13,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.brand,
+                                      ),
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text(
+                                      'Finding people near you…',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                         ...List.generate(list.length, (i) {
                           final p = list[i];
                           final r = math.min(44.0, 18.0 + p.dist / 22.0) / 100.0;
@@ -176,14 +259,29 @@ class NearbyScreen extends ConsumerWidget {
                           final yFrac = 0.5 + math.sin(rad) * r * 0.86;
                           final avatarSize = i < 3 ? 52.0 : 44.0;
                           final labelText = i < 3 ? '${p.firstName} · ${formatDist(p.dist)}' : p.firstName;
+                          final visible = !state.isScanningNearby;
 
                           return Positioned(
                             left: constraints.maxWidth * xFrac - 42,
                             top: 330 * yFrac - (avatarSize / 2 + 10),
                             width: 84,
-                            child: GestureDetector(
-                              onTap: () => onOpenPerson(p),
-                              child: Column(
+                            child: AnimatedBuilder(
+                              animation: _radarCtrl,
+                              builder: (_, child) {
+                                final bob = math.sin(_radarCtrl.value * 2 * math.pi + i * 0.9) * 2.5;
+                                return Transform.translate(offset: Offset(0, bob), child: child);
+                              },
+                              child: AnimatedScale(
+                                scale: visible ? 1.0 : 0.25,
+                                duration: Duration(milliseconds: 280 + i * 70),
+                                curve: Curves.easeOutBack,
+                                child: AnimatedOpacity(
+                                  opacity: visible ? 1.0 : 0.0,
+                                  duration: Duration(milliseconds: 220 + i * 60),
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => widget.onOpenPerson(p),
+                                    child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Stack(
@@ -251,8 +349,11 @@ class NearbyScreen extends ConsumerWidget {
                                 ],
                               ),
                             ),
-                          );
-                        }),
+                          ),
+                        ),
+                      ),
+                    );
+                    }),
                       ],
                     );
                   },
@@ -272,7 +373,7 @@ class NearbyScreen extends ConsumerWidget {
                           Expanded(
                             child: GestureDetector(
                               behavior: HitTestBehavior.opaque,
-                              onTap: () => onOpenPerson(p),
+                              onTap: () => widget.onOpenPerson(p),
                               child: Row(
                                 children: [
                                   PersonAvatar(personId: p.id, size: 50, me: state.me),
@@ -312,7 +413,7 @@ class NearbyScreen extends ConsumerWidget {
                                                   fontWeight: FontWeight.w800,
                                                 ),
                                               ),
-                                              TextSpan(text: ' · ${kBuildings[p.b].name}'),
+                                              TextSpan(text: ' · ${state.currentLocationName ?? kBuildings[p.b].name}'),
                                               if (p.open)
                                                 const TextSpan(
                                                   text: ' · Open now',
@@ -330,7 +431,7 @@ class NearbyScreen extends ConsumerWidget {
                           ),
                           const SizedBox(width: 8),
                           GestureDetector(
-                            onTap: () => onAskPerson(p),
+                            onTap: () => widget.onAskPerson(p),
                             child: Container(
                               width: 44,
                               height: 44,

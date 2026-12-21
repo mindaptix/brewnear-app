@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
+import '../services/api_client.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -118,7 +119,7 @@ class HomeScreen extends ConsumerWidget {
                     const SizedBox(width: 7),
                     Flexible(
                       child: Text(
-                        '${state.activeLocationName} · 38 people nearby',
+                        '${state.activeLocationName} · ${state.nearbyPeople.length} people nearby',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
@@ -354,7 +355,7 @@ class HomeScreen extends ConsumerWidget {
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        '${formatDist(p.dist)} · ${kBuildings[p.b].name}',
+                                        '${formatDist(p.dist)} · ${state.currentLocationName ?? kBuildings[p.b].name}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
@@ -551,7 +552,13 @@ class HomeScreen extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
                     child: Text(f.text, style: const TextStyle(fontSize: 14.5, height: 1.5)),
                   ),
-                if (f.imgPath != null && File(f.imgPath!).existsSync())
+                if (f.imgPath != null &&
+                    (f.imgPath!.startsWith('/uploads/') || f.imgPath!.startsWith('http')))
+                  AspectRatio(
+                    aspectRatio: 4 / 3,
+                    child: Image.network(ApiClient.resolveMediaUrl(f.imgPath!), fit: BoxFit.cover),
+                  )
+                else if (f.imgPath != null && File(f.imgPath!).existsSync())
                   AspectRatio(
                     aspectRatio: 4 / 3,
                     child: Image.file(File(f.imgPath!), fit: BoxFit.cover),

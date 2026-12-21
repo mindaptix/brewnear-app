@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -14,17 +15,64 @@ class LocationSheet extends ConsumerStatefulWidget {
 }
 
 class _LocationSheetState extends ConsumerState<LocationSheet> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  Timer? _debounce;
   bool _loading = false;
+  bool _loadingPlaces = false;
   String? _error;
+  List<Map<String, dynamic>> _places = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadNearbyPlaces());
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadNearbyPlaces() async {
+    setState(() => _loadingPlaces = true);
+    final places = await ref.read(appProvider.notifier).fetchNearbyPlaces();
+    if (!mounted) return;
+    setState(() {
+      _loadingPlaces = false;
+      _places = places;
+    });
+  }
+
+  void _onSearchChanged(String query) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () async {
+      if (!mounted) return;
+      if (query.trim().length < 2) {
+        _loadNearbyPlaces();
+        return;
+      }
+      setState(() => _loadingPlaces = true);
+      final results = await ref.read(appProvider.notifier).searchRealPlaces(query);
+      if (!mounted) return;
+      setState(() {
+        _loadingPlaces = false;
+        _places = results;
+      });
+    });
+  }
 
   Future<void> _useCurrentLocation() async {
     setState(() {
       _loading = true;
       _error = null;
     });
-    final err = await ref.read(appProvider.notifier).fetchAndUseCurrentLocation();
+    final notifier = ref.read(appProvider.notifier);
+    final err = await notifier.fetchAndUseCurrentLocation();
     if (!mounted) return;
     if (err == null) {
+      unawaited(notifier.scanNearby());
       Navigator.of(context).pop();
     } else {
       setState(() {
@@ -36,15 +84,16 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(appProvider);
     final notifier = ref.read(appProvider.notifier);
+    final state = ref.watch(appProvider);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.canvas,
         borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
       ),
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+      padding: EdgeInsets.fromLTRB(20, 10, 20, 24 + bottomInset),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -82,7 +131,7 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
                         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                       ),
                       Text(
-                        'Update your location to see people nearby.',
+                        'Use GPS or search a real place nearby.',
                         style: TextStyle(fontSize: 13, color: AppColors.muted),
                       ),
                     ],
@@ -146,19 +195,71 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
                 ),
               ),
             ],
-            const SizedBox(height: 18),
-            const Text(
-              'Or pick a nearby building',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink2),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _searchCtrl,
+              onChanged: _onSearchChanged,
+              decoration: InputDecoration(
+                hintText: 'Search real area, café, or building…',
+                prefixIcon: const Icon(Icons.search_rounded, size: 20, color: AppColors.muted),
+                filled: true,
+                fillColor: AppColors.surface,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: AppColors.line, width: 1.5),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: AppColors.brand, width: 1.5),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _searchCtrl.text.trim().length >= 2 ? 'Search results' : 'Real places near you',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink2),
+                ),
+                if (_loadingPlaces)
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.brand),
+                  ),
+              ],
             ),
             const SizedBox(height: 8),
-            ...kBuildings.map((b) {
-              final isSelected = state.currentLocationName == null && state.me.buildingIndex == b.index;
+            if (!_loadingPlaces && _places.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Text(
+                  state.currentLocationName != null
+                      ? 'Current location: ${state.currentLocationName}'
+                      : 'Tap "Use current location" or type above to search real places near you.',
+                  style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                ),
+              ),
+            ..._places.map((pl) {
+              final name = pl['name'] as String? ?? '';
+              final sub = pl['subtitle'] as String? ?? '';
+              final lat = (pl['latitude'] as num?)?.toDouble();
+              final lng = (pl['longitude'] as num?)?.toDouble();
+              final dist = pl['dist'] as int?;
+              final isSelected = state.currentLocationName == name;
+
               return GestureDetector(
                 onTap: () {
-                  notifier.setBuilding(b.index);
-                  notifier.markLocationPrompted();
-                  notifier.showToast('Location set to ${b.name}');
+                  notifier.setCurrentLocation(name: name, lat: lat, lng: lng);
+                  unawaited(notifier.scanNearby());
                   Navigator.of(context).pop();
                 },
                 child: Container(
@@ -175,19 +276,40 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
                   child: Row(
                     children: [
                       Icon(
-                        Icons.apartment_rounded,
+                        Icons.place_rounded,
                         size: 20,
                         color: isSelected ? AppColors.brandDeep : AppColors.muted,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(
-                          b.name,
-                          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                            ),
+                            if (sub.isNotEmpty)
+                              Text(
+                                sub,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                              ),
+                          ],
                         ),
                       ),
-                      if (isSelected)
-                        const Icon(Icons.check_circle_rounded, size: 18, color: AppColors.brand),
+                      if (dist != null)
+                        Text(
+                          formatDist(dist),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.brandDeep,
+                          ),
+                        ),
                     ],
                   ),
                 ),

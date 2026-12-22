@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
+import '../services/share_helper.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/illustrations.dart';
 
-class ProfileScreen extends ConsumerWidget {
+class ProfileScreen extends ConsumerStatefulWidget {
   final Person person;
   final VoidCallback onAsk;
   final VoidCallback onOpenChat;
@@ -21,6 +22,37 @@ class ProfileScreen extends ConsumerWidget {
     required this.onOpenMap,
   });
 
+  @override
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  bool _loading = true;
+  Person? _livePerson;
+  int? _liveCommCount;
+  int? _liveSharedCount;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    final minDelay = Future<void>.delayed(const Duration(milliseconds: 420));
+    final data = await ref.read(appProvider.notifier).fetchUserProfile(widget.person.id);
+    await minDelay;
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      if (data != null && data['person'] is Map<String, dynamic>) {
+        _livePerson = Person.fromJson(data['person'] as Map<String, dynamic>);
+        _liveCommCount = data['commCount'] as int?;
+        _liveSharedCount = data['sharedCount'] as int?;
+      }
+    });
+  }
+
   static const _socMeta = {
     'li': ['LinkedIn', Color(0xFF0A66C2), 'in', 'https://www.linkedin.com'],
     'ig': ['Instagram', Color(0xFFD62976), 'IG', 'https://www.instagram.com'],
@@ -29,14 +61,19 @@ class ProfileScreen extends ConsumerWidget {
   };
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return _buildSkeleton(context);
+    }
+
     final state = ref.watch(appProvider);
-    final p = person;
+    final p = _livePerson ?? widget.person;
     final acc = state.accepted[p.id] == true;
     final sentKind = state.sent[p.id];
     final locked = !acc;
-    final sharedCount = kCommunities.where((c) => c.mem.contains(p.id) && state.joined[c.id] == true).length;
-    final commCount = kCommunities.where((c) => c.mem.contains(p.id)).length;
+    final sharedCount = _liveSharedCount ??
+        kCommunities.where((c) => c.mem.contains(p.id) && state.joined[c.id] == true).length;
+    final commCount = _liveCommCount ?? kCommunities.where((c) => c.mem.contains(p.id)).length;
     final sceneKey = ['sky', 'desk', 'cafe', 'stage', 'night'][p.b % 5];
 
     return Scaffold(
@@ -69,7 +106,7 @@ class ProfileScreen extends ConsumerWidget {
                               AppIconButton(
                                 icon: Icons.ios_share_rounded,
                                 backgroundColor: Colors.white.withValues(alpha: 0.85),
-                                onTap: () => ref.read(appProvider.notifier).showToast('Link copied'),
+                                onTap: () => ShareHelper.shareProfile(person: p),
                               ),
                             ],
                           ),
@@ -195,14 +232,14 @@ class ProfileScreen extends ConsumerWidget {
                                     ),
                                   ),
                                   Text(
-                                    '${kBuildings[p.b].name}, floor ${p.fl} · ${formatWalk(p.dist)}',
+                                    '${state.currentLocationName ?? kBuildings[p.b].name}, floor ${p.fl} · ${formatWalk(p.dist)}',
                                     style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.75)),
                                   ),
                                 ],
                               ),
                             ),
                             GestureDetector(
-                              onTap: onOpenMap,
+                              onTap: widget.onOpenMap,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                 decoration: BoxDecoration(
@@ -226,7 +263,7 @@ class ProfileScreen extends ConsumerWidget {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         crossAxisSpacing: 8,
-                        childAspectRatio: 1.05,
+                        childAspectRatio: 0.95,
                         children: _socMeta.entries.map((e) {
                           final linked = p.soc[e.key] == true;
                           final title = e.value[0] as String;
@@ -322,7 +359,7 @@ class ProfileScreen extends ConsumerWidget {
                         label: 'Message ${p.firstName}',
                         icon: Icons.chat_bubble_outline_rounded,
                         fullWidth: true,
-                        onTap: onOpenChat,
+                        onTap: widget.onOpenChat,
                       )
                     : sentKind != null
                         ? BrewButton(
@@ -336,7 +373,7 @@ class ProfileScreen extends ConsumerWidget {
                             label: 'Ask for coffee',
                             icon: Icons.coffee_rounded,
                             fullWidth: true,
-                            onTap: onAsk,
+                            onTap: widget.onAsk,
                           ),
               ),
             ),
@@ -348,7 +385,7 @@ class ProfileScreen extends ConsumerWidget {
 
   Widget _socTile(Color badgeColor, String badge, Widget bottom) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
@@ -416,6 +453,105 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSkeleton(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.canvas,
+      body: ShimmerScope(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 40),
+          children: [
+            Stack(
+              children: [
+                const ShimmerBox(width: double.infinity, height: 230, borderRadius: 0),
+                SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        AppIconButton(
+                          icon: Icons.chevron_left_rounded,
+                          backgroundColor: Colors.white.withValues(alpha: 0.85),
+                          onTap: () => Navigator.of(context).pop(),
+                        ),
+                        const ShimmerBox(width: 42, height: 42, borderRadius: 14),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Transform.translate(
+              offset: const Offset(0, -56),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: const BoxDecoration(
+                        color: AppColors.canvas,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const ShimmerBox(width: 102, height: 102, borderRadius: 51),
+                    ),
+                    const SizedBox(height: 12),
+                    const ShimmerBox(width: 190, height: 26, borderRadius: 10),
+                    const SizedBox(height: 8),
+                    const ShimmerBox(width: 220, height: 15, borderRadius: 8),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: const [
+                        ShimmerBox(width: 120, height: 28, borderRadius: 999),
+                        SizedBox(width: 8),
+                        ShimmerBox(width: 80, height: 28, borderRadius: 999),
+                        SizedBox(width: 8),
+                        ShimmerBox(width: 90, height: 28, borderRadius: 999),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    const ShimmerBox(width: double.infinity, height: 74, borderRadius: 20),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: List.generate(
+                        4,
+                        (i) => Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(right: i < 3 ? 8 : 0),
+                            child: const ShimmerBox(height: 76, borderRadius: 16),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: List.generate(
+                        3,
+                        (i) => Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(right: i < 2 ? 8 : 0),
+                            child: const ShimmerBox(height: 62, borderRadius: 16),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const ShimmerBox(width: 80, height: 18, borderRadius: 8),
+                    const SizedBox(height: 10),
+                    const ShimmerBox(width: double.infinity, height: 14, borderRadius: 6),
+                    const SizedBox(height: 6),
+                    const ShimmerBox(width: 260, height: 14, borderRadius: 6),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/models.dart';
 import '../services/api_client.dart';
+import '../services/share_helper.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -38,7 +39,7 @@ class HomeScreen extends ConsumerWidget {
     final state = ref.watch(appProvider);
     final notifier = ref.read(appProvider.notifier);
 
-    if (state.showHomeSkeleton) {
+    if (state.showHomeSkeleton || state.isRefreshingFeed) {
       return _buildSkeleton();
     }
 
@@ -556,7 +557,16 @@ class HomeScreen extends ConsumerWidget {
                     (f.imgPath!.startsWith('/uploads/') || f.imgPath!.startsWith('http')))
                   AspectRatio(
                     aspectRatio: 4 / 3,
-                    child: Image.network(ApiClient.resolveMediaUrl(f.imgPath!), fit: BoxFit.cover),
+                    child: Image.network(
+                      ApiClient.resolveMediaUrl(f.imgPath!),
+                      fit: BoxFit.cover,
+                      loadingBuilder: (_, child, progress) {
+                        if (progress == null) return child;
+                        return const ShimmerScope(
+                          child: ShimmerBox(width: double.infinity, height: 240, borderRadius: 0),
+                        );
+                      },
+                    ),
                   )
                 else if (f.imgPath != null && File(f.imgPath!).existsSync())
                   AspectRatio(
@@ -629,7 +639,7 @@ class HomeScreen extends ConsumerWidget {
                           icon: Icons.ios_share_rounded,
                           label: 'Share',
                           color: AppColors.ink2,
-                          onTap: () => notifier.showToast('Link copied'),
+                          onTap: () => ShareHelper.sharePost(post: f, authorName: authorName),
                         )
                       : _postAction(
                           icon: Icons.coffee_rounded,
@@ -678,50 +688,72 @@ class HomeScreen extends ConsumerWidget {
   }
 
   Widget _buildSkeleton() {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Row(
-          children: [
-            _skl(46, 46, 23),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _skl(90, 11, 6),
-                const SizedBox(height: 7),
-                _skl(140, 16, 8),
-              ],
+    return ShimmerScope(
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Row(
+            children: [
+              const ShimmerBox(width: 46, height: 46, borderRadius: 23),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  ShimmerBox(width: 90, height: 11, borderRadius: 6),
+                  SizedBox(height: 7),
+                  ShimmerBox(width: 140, height: 16, borderRadius: 8),
+                ],
+              ),
+              const Spacer(),
+              const ShimmerBox(width: 42, height: 42, borderRadius: 14),
+              const SizedBox(width: 10),
+              const ShimmerBox(width: 42, height: 42, borderRadius: 14),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: ShimmerBox(width: 210, height: 28, borderRadius: 999),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: List.generate(
+              4,
+              (_) => const Padding(
+                padding: EdgeInsets.only(right: 14),
+                child: Column(
+                  children: [
+                    ShimmerBox(width: 64, height: 64, borderRadius: 32),
+                    SizedBox(height: 6),
+                    ShimmerBox(width: 48, height: 10, borderRadius: 5),
+                  ],
+                ),
+              ),
             ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        Row(
-          children: List.generate(4, (_) => Padding(padding: const EdgeInsets.only(right: 14), child: _skl(64, 64, 32))),
-        ),
-        const SizedBox(height: 18),
-        _skl(double.infinity, 70, 20),
-        const SizedBox(height: 18),
-        Row(
-          children: [
-            _skl(220, 280, 28),
-            const SizedBox(width: 12),
-            Expanded(child: _skl(100, 280, 28)),
-          ],
-        ),
-        const SizedBox(height: 18),
-        _skl(double.infinity, 180, 22),
-      ],
-    );
-  }
-
-  Widget _skl(double w, double h, double r) {
-    return Container(
-      width: w,
-      height: h,
-      decoration: BoxDecoration(
-        color: const Color(0xFFDFEAFA),
-        borderRadius: BorderRadius.circular(r),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: List.generate(
+              4,
+              (_) => const Padding(
+                padding: EdgeInsets.only(right: 12),
+                child: ShimmerBox(width: 56, height: 56, borderRadius: 18),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: const [
+              ShimmerBox(width: 240, height: 290, borderRadius: 28),
+              SizedBox(width: 12),
+              Expanded(child: ShimmerBox(height: 290, borderRadius: 28)),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const ShimmerBox(width: double.infinity, height: 58, borderRadius: 20),
+          const SizedBox(height: 14),
+          const ShimmerBox(width: double.infinity, height: 200, borderRadius: 22),
+        ],
       ),
     );
   }

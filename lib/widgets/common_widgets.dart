@@ -517,3 +517,100 @@ class BrewToast extends StatelessWidget {
     );
   }
 }
+
+class _ShimmerData extends InheritedWidget {
+  final double progress;
+
+  const _ShimmerData({required this.progress, required super.child});
+
+  static double? of(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<_ShimmerData>()?.progress;
+  }
+
+  @override
+  bool updateShouldNotify(_ShimmerData oldWidget) => oldWidget.progress != progress;
+}
+
+class ShimmerScope extends StatefulWidget {
+  final Widget child;
+
+  const ShimmerScope({super.key, required this.child});
+
+  @override
+  State<ShimmerScope> createState() => _ShimmerScopeState();
+}
+
+class _ShimmerScopeState extends State<ShimmerScope> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1300),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (_, child) => _ShimmerData(progress: _ctrl.value, child: child!),
+      child: widget.child,
+    );
+  }
+}
+
+class ShimmerBox extends StatelessWidget {
+  final double? width;
+  final double height;
+  final double borderRadius;
+  final Color baseColor;
+  final Color highlightColor;
+
+  const ShimmerBox({
+    super.key,
+    this.width,
+    required this.height,
+    this.borderRadius = 10,
+    this.baseColor = const Color(0xFFEBE1D6),
+    this.highlightColor = const Color(0xFFF9F5F0),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _ShimmerData.of(context);
+    if (p == null) {
+      return Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: baseColor,
+          borderRadius: BorderRadius.circular(borderRadius),
+        ),
+      );
+    }
+
+    final slide = -1.2 + p * 2.4;
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(borderRadius),
+        gradient: LinearGradient(
+          begin: Alignment(slide - 0.8, -0.2),
+          end: Alignment(slide + 0.8, 0.2),
+          colors: [baseColor, highlightColor, baseColor],
+          stops: const [0.1, 0.5, 0.9],
+        ),
+      ),
+    );
+  }
+}

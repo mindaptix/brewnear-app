@@ -27,11 +27,7 @@ class _AskSheetState extends ConsumerState<AskSheet> {
     final state = ref.read(appProvider);
     _kind = state.selectedKind;
     _slot = state.selectedSlot;
-    final buildingName = state.activeLocationName;
-    _noteCtrl = TextEditingController(
-      text:
-          'Hi ${widget.person.firstName}, I work in $buildingName. Would love to hear about ${widget.person.co}.',
-    );
+    _noteCtrl = TextEditingController();
   }
 
   @override
@@ -222,6 +218,8 @@ class _AskSheetState extends ConsumerState<AskSheet> {
               minLines: 2,
               style: const TextStyle(fontSize: 15),
               decoration: InputDecoration(
+                hintText: 'Write a short note for ${p.firstName}…',
+                hintStyle: const TextStyle(color: AppColors.muted),
                 filled: true,
                 fillColor: AppColors.surface,
                 counterText: '',

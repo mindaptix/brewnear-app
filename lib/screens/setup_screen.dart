@@ -18,6 +18,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _roleCtrl;
   late final TextEditingController _coCtrl;
+  late final TextEditingController _bioCtrl;
   late final TextEditingController _liCtrl;
   late final TextEditingController _igCtrl;
   late final TextEditingController _ytCtrl;
@@ -27,14 +28,17 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   @override
   void initState() {
     super.initState();
-    final me = ref.read(appProvider).me;
-    _nameCtrl = TextEditingController(text: me.name);
-    _roleCtrl = TextEditingController(text: me.role);
-    _coCtrl = TextEditingController(text: me.co);
-    _liCtrl = TextEditingController(text: me.linkedin);
-    _igCtrl = TextEditingController(text: me.instagram);
-    _ytCtrl = TextEditingController(text: me.youtube);
-    _fbCtrl = TextEditingController(text: me.facebook);
+    final state = ref.read(appProvider);
+    final me = state.me;
+    final isEditing = state.onboarded;
+    _nameCtrl = TextEditingController(text: isEditing ? me.name : '');
+    _roleCtrl = TextEditingController(text: isEditing ? me.role : '');
+    _coCtrl = TextEditingController(text: isEditing ? me.co : '');
+    _bioCtrl = TextEditingController(text: isEditing ? me.bio : '');
+    _liCtrl = TextEditingController(text: isEditing ? me.linkedin : '');
+    _igCtrl = TextEditingController(text: isEditing ? me.instagram : '');
+    _ytCtrl = TextEditingController(text: isEditing ? me.youtube : '');
+    _fbCtrl = TextEditingController(text: isEditing ? me.facebook : '');
   }
 
   @override
@@ -42,6 +46,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     _nameCtrl.dispose();
     _roleCtrl.dispose();
     _coCtrl.dispose();
+    _bioCtrl.dispose();
     _liCtrl.dispose();
     _igCtrl.dispose();
     _ytCtrl.dispose();
@@ -72,7 +77,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final s = ref.read(appProvider);
     final notifier = ref.read(appProvider.notifier);
     if (s.setupStep == 0) {
-      notifier.updateProfileBasics(name: _nameCtrl.text, role: _roleCtrl.text, co: _coCtrl.text);
+      notifier.updateProfileBasics(
+        name: _nameCtrl.text,
+        role: _roleCtrl.text,
+        co: _coCtrl.text,
+        bio: _bioCtrl.text,
+      );
       notifier.setSetupStep(1);
     } else if (s.setupStep == 1) {
       notifier.setSetupStep(2);
@@ -206,6 +216,27 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         _textField(_roleCtrl, 'Designation'),
         _fieldLabel('Company'),
         _textField(_coCtrl, 'Company'),
+        _fieldLabel('About'),
+        TextField(
+          controller: _bioCtrl,
+          maxLines: 3,
+          maxLength: 240,
+          style: const TextStyle(fontSize: 15.5, height: 1.4),
+          decoration: InputDecoration(
+            hintText: 'Tell people nearby what you work on or like to chat about…',
+            filled: true,
+            fillColor: AppColors.surface,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: const BorderSide(color: AppColors.line, width: 1.5),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: const BorderSide(color: AppColors.brand, width: 1.5),
+            ),
+          ),
+        ),
       ],
     );
   }

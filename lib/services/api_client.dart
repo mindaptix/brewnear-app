@@ -88,6 +88,16 @@ class ApiClient {
     return data;
   }
 
+  Future<void> signOut() async {
+    try {
+      if (token != null && token!.isNotEmpty) {
+        await _post('/api/auth/signout');
+      }
+    } finally {
+      token = null;
+    }
+  }
+
   Future<Map<String, dynamic>> getMe() => _get('/api/me');
 
   Future<Map<String, dynamic>> updateMe(Map<String, dynamic> fields) => _patch('/api/me', fields);
@@ -125,6 +135,8 @@ class ApiClient {
 
   Future<Map<String, dynamic>> getNearbyPlaces({required double lat, required double lng}) =>
       _get('/api/places/nearby?lat=$lat&lng=$lng');
+
+  Future<Map<String, dynamic>> getUser(String personId) => _get('/api/users/$personId');
 
   Future<Map<String, dynamic>> searchPlaces(String query) =>
       _get('/api/places/search?q=${Uri.encodeQueryComponent(query.trim())}');

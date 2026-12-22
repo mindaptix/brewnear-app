@@ -5,8 +5,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:brewnear/main.dart';
 import 'package:brewnear/models/models.dart';
 import 'package:brewnear/screens/post_detail_screen.dart';
+import 'package:brewnear/screens/profile_screen.dart';
 import 'package:brewnear/sheets/ask_sheet.dart';
 import 'package:brewnear/state/app_state.dart';
+import 'package:brewnear/widgets/common_widgets.dart';
 
 void main() {
   setUp(() {
@@ -100,5 +102,47 @@ void main() {
     await tester.pump();
 
     expect(find.text('Photos & Videos'), findsOneWidget);
+  });
+
+  testWidgets('ProfileScreen shows shimmer skeleton then profile details', (WidgetTester tester) async {
+    final p = personById('p1')!;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: ProfileScreen(
+            person: p,
+            onAsk: () {},
+            onOpenChat: () {},
+            onOpenMap: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(ShimmerScope), findsOneWidget);
+
+    // Let minimum skeleton delay + network timeout finish
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    expect(find.text(p.name), findsOneWidget);
+    expect(find.text('About'), findsOneWidget);
+  });
+
+  test('AppNotifier signOut clears stored token and routes to onboarding', () async {
+    SharedPreferences.setMockInitialValues({
+      'brewnear-auth-token': 'stale-token-123',
+      'brewnear-live-1': '{"onboarded": true}',
+    });
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await container.read(appProvider.notifier).signOut();
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('brewnear-auth-token'), isNull);
+    expect(prefs.getString('brewnear-live-1'), isNull);
+    expect(container.read(appProvider).route, AppRoute.onboard);
   });
 }

@@ -256,6 +256,7 @@ class UserProfile {
   String name;
   String role;
   String co;
+  String bio;
   String photoPath;
   int buildingIndex;
   String linkedin;
@@ -267,6 +268,7 @@ class UserProfile {
     this.name = 'Kartik Setia',
     this.role = 'Founder',
     this.co = 'Mindaptix',
+    this.bio = '',
     this.photoPath = '',
     this.buildingIndex = 0,
     this.linkedin = 'kartiksetia',
@@ -287,6 +289,7 @@ class UserProfile {
     String? name,
     String? role,
     String? co,
+    String? bio,
     String? photoPath,
     int? buildingIndex,
     String? linkedin,
@@ -298,6 +301,7 @@ class UserProfile {
         name: name ?? this.name,
         role: role ?? this.role,
         co: co ?? this.co,
+        bio: bio ?? this.bio,
         photoPath: photoPath ?? this.photoPath,
         buildingIndex: buildingIndex ?? this.buildingIndex,
         linkedin: linkedin ?? this.linkedin,
@@ -310,6 +314,7 @@ class UserProfile {
         'name': name,
         'role': role,
         'co': co,
+        'bio': bio,
         'photoPath': photoPath,
         'buildingIndex': buildingIndex,
         'linkedin': linkedin,
@@ -322,6 +327,7 @@ class UserProfile {
         name: j['name'] as String? ?? 'Kartik Setia',
         role: j['role'] as String? ?? 'Founder',
         co: j['co'] as String? ?? 'Mindaptix',
+        bio: j['bio'] as String? ?? '',
         photoPath: j['photoPath'] as String? ?? '',
         buildingIndex: j['buildingIndex'] as int? ?? 0,
         linkedin: j['linkedin'] as String? ?? 'kartiksetia',

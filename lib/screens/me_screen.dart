@@ -73,12 +73,20 @@ class MeScreen extends ConsumerWidget {
                           ),
                           const SizedBox(width: 7),
                           Text(
-                            '${kBuildings[me.buildingIndex].name}, floor 8',
+                            state.currentLocationName ?? '${kBuildings[me.buildingIndex].name}, floor 8',
                             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
                           ),
                         ],
                       ),
                     ),
+                    if (me.bio.trim().isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        me.bio,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 13.5, height: 1.45, color: AppColors.ink2),
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     Row(
                       children: [
@@ -151,6 +159,15 @@ class MeScreen extends ConsumerWidget {
                       sub: state.visibleOnRadar ? 'Visible on the radar' : 'Hidden from the radar',
                       onTap: onOpenPrivacy,
                     ),
+                    const Divider(height: 1, color: AppColors.line),
+                    _actionRow(
+                      icon: Icons.logout_rounded,
+                      iconColor: const Color(0xFFDD3333),
+                      iconBg: const Color(0xFFFDE5E5),
+                      title: 'Sign out',
+                      sub: 'Log out of your account on this device',
+                      onTap: () => _confirmSignOut(context, notifier),
+                    ),
                   ],
                 ),
               ),
@@ -158,6 +175,37 @@ class MeScreen extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+
+  void _confirmSignOut(BuildContext context, AppNotifier notifier) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.canvas,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Text('Sign out?', style: TextStyle(fontWeight: FontWeight.w800)),
+        content: const Text(
+          'You will be logged out on this device and your session token will be revoked.',
+          style: TextStyle(fontSize: 14, color: AppColors.ink2),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel', style: TextStyle(color: AppColors.muted)),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              notifier.signOut();
+            },
+            child: const Text(
+              'Sign out',
+              style: TextStyle(color: Color(0xFFDD3333), fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

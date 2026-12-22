@@ -23,6 +23,7 @@ class AppState {
   final bool gotIn;
   final bool refreshed;
   final bool showHomeSkeleton;
+  final bool isRefreshingFeed;
 
   // Onboarding & setup steps
   final int obSlide;
@@ -82,6 +83,7 @@ class AppState {
     this.gotIn = false,
     this.refreshed = false,
     this.showHomeSkeleton = false,
+    this.isRefreshingFeed = false,
     this.obSlide = 0,
     this.setupStep = 0,
     this.roleFilter = 'All',
@@ -155,6 +157,7 @@ class AppState {
     bool? gotIn,
     bool? refreshed,
     bool? showHomeSkeleton,
+    bool? isRefreshingFeed,
     int? obSlide,
     int? setupStep,
     String? roleFilter,
@@ -196,6 +199,7 @@ class AppState {
       gotIn: gotIn ?? this.gotIn,
       refreshed: refreshed ?? this.refreshed,
       showHomeSkeleton: showHomeSkeleton ?? this.showHomeSkeleton,
+      isRefreshingFeed: isRefreshingFeed ?? this.isRefreshingFeed,
       obSlide: obSlide ?? this.obSlide,
       setupStep: setupStep ?? this.setupStep,
       roleFilter: roleFilter ?? this.roleFilter,
@@ -243,6 +247,7 @@ class AppState {
 class AppNotifier extends Notifier<AppState> {
   static const String _storageKey = 'brewnear-live-1';
   static const String _permAskedKey = 'brewnear-loc-perm-asked';
+  static const String _tokenKey = 'brewnear-auth-token';
 
   Timer? _notifTimer;
   Timer? _toastTimer;
@@ -339,7 +344,17 @@ class AppNotifier extends Notifier<AppState> {
 
   Future<void> _syncFromBackend() async {
     try {
-      await _api.demoLogin();
+      final prefs = await SharedPreferences.getInstance();
+      final savedToken = prefs.getString(_tokenKey);
+      if (savedToken != null && savedToken.isNotEmpty) {
+        _api.token = savedToken;
+      } else {
+        final loginData = await _api.demoLogin();
+        final token = loginData['token'] as String?;
+        if (token != null && token.isNotEmpty) {
+          await prefs.setString(_tokenKey, token);
+        }
+      }
       if (_disposed) return;
       _backendOnline = true;
 
@@ -628,11 +643,13 @@ class AppNotifier extends Notifier<AppState> {
     required String name,
     required String role,
     required String co,
+    String? bio,
   }) {
     final nextMe = state.me.copyWith(
       name: name.trim().isNotEmpty ? name.trim() : null,
       role: role.trim().isNotEmpty ? role.trim() : null,
       co: co.trim().isNotEmpty ? co.trim() : null,
+      bio: bio?.trim(),
     );
     state = state.copyWith(me: nextMe);
     _save();
@@ -641,6 +658,7 @@ class AppNotifier extends Notifier<AppState> {
         'name': nextMe.name,
         'role': nextMe.role,
         'co': nextMe.co,
+        'bio': nextMe.bio,
       }).catchError((_) => <String, dynamic>{}));
     }
   }
@@ -914,11 +932,26 @@ class AppNotifier extends Notifier<AppState> {
     } catch (_) {}
   }
 
+  Future<Map<String, dynamic>?> fetchUserProfile(String personId) async {
+    try {
+      if (!_backendOnline) {
+        await _api.demoLogin();
+        _backendOnline = true;
+      }
+      return await _api.getUser(personId);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> refreshFeed() async {
     HapticFeedback.lightImpact();
+    state = state.copyWith(isRefreshingFeed: true);
     if (_backendOnline) {
       await _syncFromBackend();
-      if (!_disposed) showToast('Feed synced');
+      if (_disposed) return;
+      state = state.copyWith(isRefreshingFeed: false);
+      showToast('Feed synced');
       return;
     }
     await Future.delayed(const Duration(milliseconds: 900));
@@ -935,9 +968,12 @@ class AppNotifier extends Notifier<AppState> {
       );
       state = state.copyWith(
         refreshed: true,
+        isRefreshingFeed: false,
         userPosts: [post, ...state.userPosts],
       );
       _save();
+    } else {
+      state = state.copyWith(isRefreshingFeed: false);
     }
     showToast(fresh ? 'New posts nearby' : 'You are up to date');
   }
@@ -1214,10 +1250,37 @@ class AppNotifier extends Notifier<AppState> {
     });
   }
 
+  Future<void> signOut() async {
+    _incomingTimer?.cancel();
+    _incomingTimer = null;
+    _notifTimer?.cancel();
+    _toastTimer?.cancel();
+
+    try {
+      await _api.signOut();
+    } catch (_) {
+      // Ignore network errors so local logout always completes
+    }
+    _backendOnline = false;
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_tokenKey);
+    await prefs.remove(_storageKey);
+    if (_disposed) return;
+
+    state = AppState(route: AppRoute.onboard);
+    showToast('Signed out');
+  }
+
   Future<void> resetAll() async {
     _incomingTimer?.cancel();
     _incomingTimer = null;
+    try {
+      await _api.signOut();
+    } catch (_) {}
+    _backendOnline = false;
     final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_tokenKey);
     await prefs.remove(_storageKey);
     if (_disposed) return;
     state = AppState(route: AppRoute.splash);

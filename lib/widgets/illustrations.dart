@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
+import 'common_widgets.dart';
 
 /// BrewNear logo mark (espresso cup + 3 signal arcs)
 class BrewLogoMark extends StatelessWidget {
@@ -171,6 +172,12 @@ class PersonAvatar extends StatelessWidget {
           width: size,
           height: size,
           fit: BoxFit.cover,
+          loadingBuilder: (_, imgChild, progress) {
+            if (progress == null) return imgChild;
+            return ShimmerScope(
+              child: ShimmerBox(width: size, height: size, borderRadius: size / 2),
+            );
+          },
         );
       } else if (photoPath.isNotEmpty && File(photoPath).existsSync()) {
         child = Image.file(

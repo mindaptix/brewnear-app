@@ -23,14 +23,17 @@ class ChatScreen extends ConsumerStatefulWidget {
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   final TextEditingController _ctrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
+  late final AppNotifier _notifier;
 
   static const _quickReplies = ['On my way', 'Running 5 min late', 'Which café?', 'See you there'];
 
   @override
   void initState() {
     super.initState();
+    _notifier = ref.read(appProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(appProvider.notifier).openChat(widget.person.id);
+      if (!mounted) return;
+      _notifier.openChat(widget.person.id);
       _scrollToBottom();
     });
   }
@@ -47,7 +50,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   @override
   void dispose() {
-    ref.read(appProvider.notifier).closeChat();
+    Future.microtask(_notifier.closeChat);
     _ctrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();

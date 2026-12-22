@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 import '../models/models.dart';
 import '../services/api_client.dart';
+import '../services/share_helper.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -154,7 +155,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                               widget.onAskPerson(person);
                             }
                           },
-                          onShareTap: () => notifier.showToast('Link copied'),
+                          onShareTap: () => ShareHelper.sharePost(post: post, authorName: authorName),
                         );
                       },
                     ),
@@ -419,8 +420,12 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
               ),
               const SizedBox(width: 16),
               GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: widget.onShareTap,
-                child: const Icon(Icons.ios_share_rounded, size: 23, color: AppColors.ink),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.ios_share_rounded, size: 23, color: AppColors.ink),
+                ),
               ),
               if (media.length > 1) ...[
                 const Spacer(),
@@ -660,7 +665,16 @@ class _MediaThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     if (media.filePath != null) {
       if (media.filePath!.startsWith('/uploads/') || media.filePath!.startsWith('http')) {
-        return Image.network(ApiClient.resolveMediaUrl(media.filePath!), fit: BoxFit.cover);
+        return Image.network(
+          ApiClient.resolveMediaUrl(media.filePath!),
+          fit: BoxFit.cover,
+          loadingBuilder: (_, child, progress) {
+            if (progress == null) return child;
+            return const ShimmerScope(
+              child: ShimmerBox(width: double.infinity, height: double.infinity, borderRadius: 0),
+            );
+          },
+        );
       }
       if (File(media.filePath!).existsSync()) {
         return Image.file(File(media.filePath!), fit: BoxFit.cover);

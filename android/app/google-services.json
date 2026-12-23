@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1081807485009",
+    "project_id": "brewnear-37d93",
+    "storage_bucket": "brewnear-37d93.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1081807485009:android:1f425347bed0294d422070",
+        "android_client_info": {
+          "package_name": "com.brewnear.brewnear"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyALU7KxQgJVxIOz35R9x80R21P4pn7sv7Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

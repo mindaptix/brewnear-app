@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -21,8 +23,16 @@ class NearbyScreen extends ConsumerStatefulWidget {
   ConsumerState<NearbyScreen> createState() => _NearbyScreenState();
 }
 
-class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerProviderStateMixin {
-  static const List<String> _roles = ['All', 'Open now', 'Founders', 'Engineering', 'Design', 'Sales'];
+class _NearbyScreenState extends ConsumerState<NearbyScreen>
+    with SingleTickerProviderStateMixin {
+  static const List<String> _roles = [
+    'All',
+    'Open now',
+    'Founders',
+    'Engineering',
+    'Design',
+    'Sales',
+  ];
   late final AnimationController _radarCtrl;
 
   @override
@@ -46,13 +56,33 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
       case 'Open now':
         list = list.where((p) => p.open).toList();
       case 'Founders':
-        list = list.where((p) => RegExp(r'Founder|CEO', caseSensitive: false).hasMatch(p.role)).toList();
+        list = list
+            .where(
+              (p) =>
+                  RegExp(r'Founder|CEO', caseSensitive: false).hasMatch(p.role),
+            )
+            .toList();
       case 'Engineering':
-        list = list.where((p) => RegExp(r'Engineer|Data', caseSensitive: false).hasMatch(p.role)).toList();
+        list = list
+            .where(
+              (p) => RegExp(
+                r'Engineer|Data',
+                caseSensitive: false,
+              ).hasMatch(p.role),
+            )
+            .toList();
       case 'Design':
-        list = list.where((p) => RegExp(r'Design', caseSensitive: false).hasMatch(p.role)).toList();
+        list = list
+            .where(
+              (p) => RegExp(r'Design', caseSensitive: false).hasMatch(p.role),
+            )
+            .toList();
       case 'Sales':
-        list = list.where((p) => RegExp(r'Sales', caseSensitive: false).hasMatch(p.role)).toList();
+        list = list
+            .where(
+              (p) => RegExp(r'Sales', caseSensitive: false).hasMatch(p.role),
+            )
+            .toList();
     }
     return list;
   }
@@ -76,13 +106,20 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                   children: [
                     const Text(
                       'Around you',
-                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.6),
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.6,
+                      ),
                     ),
                     Text(
-                      'Within 1 km of ${state.activeLocationName}',
+                      'Within ${state.nearbyRadiusMeters < 1000 ? '${state.nearbyRadiusMeters} m' : '${state.nearbyRadiusMeters / 1000} km'} of ${state.activeLocationName}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.muted,
+                      ),
                     ),
                   ],
                 ),
@@ -90,6 +127,17 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
               AppIconButton(
                 icon: Icons.radar_rounded,
                 onTap: () => notifier.scanNearby(),
+              ),
+              PopupMenuButton<int>(
+                tooltip: 'Search radius',
+                icon: const Icon(Icons.tune_rounded),
+                onSelected: notifier.setNearbyRadius,
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 500, child: Text('500 m')),
+                  PopupMenuItem(value: 1000, child: Text('1 km')),
+                  PopupMenuItem(value: 1500, child: Text('1.5 km')),
+                  PopupMenuItem(value: 3000, child: Text('3 km')),
+                ],
               ),
               if (state.roleFilter != 'All') ...[
                 const SizedBox(width: 8),
@@ -112,7 +160,10 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
               if (!state.visibleOnRadar)
                 Container(
                   margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.brandTint,
                     borderRadius: BorderRadius.circular(16),
@@ -120,19 +171,31 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.visibility_off_outlined, size: 18, color: AppColors.brandDeep),
+                      const Icon(
+                        Icons.visibility_off_outlined,
+                        size: 18,
+                        color: AppColors.brandDeep,
+                      ),
                       const SizedBox(width: 10),
                       const Expanded(
                         child: Text(
                           'You are hidden from the radar',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink,
+                          ),
                         ),
                       ),
                       GestureDetector(
                         onTap: notifier.toggleVisibleOnRadar,
                         child: const Text(
                           'Go visible',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.brandDeep),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.brandDeep,
+                          ),
                         ),
                       ),
                     ],
@@ -159,7 +222,9 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                         decoration: BoxDecoration(
                           color: on ? AppColors.esp : AppColors.surface,
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: on ? AppColors.esp : AppColors.line),
+                          border: Border.all(
+                            color: on ? AppColors.esp : AppColors.line,
+                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -168,7 +233,10 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                               Container(
                                 width: 8,
                                 height: 8,
-                                decoration: const BoxDecoration(color: AppColors.ok, shape: BoxShape.circle),
+                                decoration: const BoxDecoration(
+                                  color: AppColors.ok,
+                                  shape: BoxShape.circle,
+                                ),
                               ),
                               const SizedBox(width: 6),
                             ],
@@ -214,13 +282,18 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                             right: 0,
                             child: Center(
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 7,
+                                ),
                                 decoration: BoxDecoration(
                                   color: AppColors.esp,
                                   borderRadius: BorderRadius.circular(999),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.16),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.16,
+                                      ),
                                       blurRadius: 12,
                                       offset: const Offset(0, 4),
                                     ),
@@ -253,12 +326,15 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                           ),
                         ...List.generate(list.length, (i) {
                           final p = list[i];
-                          final r = math.min(44.0, 18.0 + p.dist / 22.0) / 100.0;
+                          final r =
+                              math.min(44.0, 18.0 + p.dist / 22.0) / 100.0;
                           final rad = p.ang * math.pi / 180.0;
                           final xFrac = 0.5 + math.cos(rad) * r;
                           final yFrac = 0.5 + math.sin(rad) * r * 0.86;
                           final avatarSize = i < 3 ? 52.0 : 44.0;
-                          final labelText = i < 3 ? '${p.firstName} · ${formatDist(p.dist)}' : p.firstName;
+                          final labelText = i < 3
+                              ? '${p.firstName} · ${formatDist(p.dist)}'
+                              : p.firstName;
                           final visible = !state.isScanningNearby;
 
                           return Positioned(
@@ -268,8 +344,15 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                             child: AnimatedBuilder(
                               animation: _radarCtrl,
                               builder: (_, child) {
-                                final bob = math.sin(_radarCtrl.value * 2 * math.pi + i * 0.9) * 2.5;
-                                return Transform.translate(offset: Offset(0, bob), child: child);
+                                final bob =
+                                    math.sin(
+                                      _radarCtrl.value * 2 * math.pi + i * 0.9,
+                                    ) *
+                                    2.5;
+                                return Transform.translate(
+                                  offset: Offset(0, bob),
+                                  child: child,
+                                );
                               },
                               child: AnimatedScale(
                                 scale: visible ? 1.0 : 0.25,
@@ -277,83 +360,104 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                                 curve: Curves.easeOutBack,
                                 child: AnimatedOpacity(
                                   opacity: visible ? 1.0 : 0.0,
-                                  duration: Duration(milliseconds: 220 + i * 60),
+                                  duration: Duration(
+                                    milliseconds: 220 + i * 60,
+                                  ),
                                   child: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTap: () => widget.onOpenPerson(p),
                                     child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      Container(
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: const Color(0xFF2B1D16).withValues(alpha: 0.35),
-                                              blurRadius: 12,
-                                              offset: const Offset(0, 5),
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Stack(
+                                          clipBehavior: Clip.none,
+                                          children: [
+                                            Container(
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: const Color(
+                                                      0xFF2B1D16,
+                                                    ).withValues(alpha: 0.35),
+                                                    blurRadius: 12,
+                                                    offset: const Offset(0, 5),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: PersonAvatar(
+                                                personId: p.id,
+                                                size: avatarSize,
+                                                me: state.me,
+                                                border: Border.all(
+                                                  color: Colors.white,
+                                                  width: 3,
+                                                ),
+                                              ),
                                             ),
+                                            if (p.open)
+                                              Positioned(
+                                                top: 0,
+                                                right: 2,
+                                                child: Container(
+                                                  width: 13,
+                                                  height: 13,
+                                                  decoration: BoxDecoration(
+                                                    color: AppColors.ok,
+                                                    shape: BoxShape.circle,
+                                                    border: Border.all(
+                                                      color: Colors.white,
+                                                      width: 2.5,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
                                           ],
                                         ),
-                                        child: PersonAvatar(
-                                          personId: p.id,
-                                          size: avatarSize,
-                                          me: state.me,
-                                          border: Border.all(color: Colors.white, width: 3),
-                                        ),
-                                      ),
-                                      if (p.open)
-                                        Positioned(
-                                          top: 0,
-                                          right: 2,
-                                          child: Container(
-                                            width: 13,
-                                            height: 13,
-                                            decoration: BoxDecoration(
-                                              color: AppColors.ok,
-                                              shape: BoxShape.circle,
-                                              border: Border.all(color: Colors.white, width: 2.5),
+                                        const SizedBox(height: 4),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: i == 0
+                                                ? AppColors.brand
+                                                : AppColors.surface,
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(
+                                                  alpha: 0.12,
+                                                ),
+                                                blurRadius: 6,
+                                                offset: const Offset(0, 2),
+                                              ),
+                                            ],
+                                          ),
+                                          child: Text(
+                                            labelText,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              color: i == 0
+                                                  ? Colors.white
+                                                  : AppColors.ink,
                                             ),
                                           ),
                                         ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: i == 0 ? AppColors.brand : AppColors.surface,
-                                      borderRadius: BorderRadius.circular(999),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(alpha: 0.12),
-                                          blurRadius: 6,
-                                          offset: const Offset(0, 2),
-                                        ),
                                       ],
                                     ),
-                                    child: Text(
-                                      labelText,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                        color: i == 0 ? Colors.white : AppColors.ink,
-                                      ),
-                                    ),
                                   ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                      ),
-                    );
-                    }),
+                          );
+                        }),
                       ],
                     );
                   },
@@ -376,11 +480,16 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                               onTap: () => widget.onOpenPerson(p),
                               child: Row(
                                 children: [
-                                  PersonAvatar(personId: p.id, size: 50, me: state.me),
+                                  PersonAvatar(
+                                    personId: p.id,
+                                    size: 50,
+                                    me: state.me,
+                                  ),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Row(
                                           children: [
@@ -389,7 +498,10 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                                                 p.name,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                                                style: const TextStyle(
+                                                  fontSize: 15.5,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
                                               ),
                                             ),
                                             const SizedBox(width: 4),
@@ -400,11 +512,17 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                                           '${p.role}, ${p.co}',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            color: AppColors.muted,
+                                          ),
                                         ),
                                         RichText(
                                           text: TextSpan(
-                                            style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              color: AppColors.muted,
+                                            ),
                                             children: [
                                               TextSpan(
                                                 text: formatDist(p.dist),
@@ -413,11 +531,17 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                                                   fontWeight: FontWeight.w800,
                                                 ),
                                               ),
-                                              TextSpan(text: ' · ${state.currentLocationName ?? kBuildings[p.b].name}'),
+                                              TextSpan(
+                                                text:
+                                                    ' · ${state.currentLocationName ?? buildingByIndex(p.b).name}',
+                                              ),
                                               if (p.open)
                                                 const TextSpan(
                                                   text: ' · Open now',
-                                                  style: TextStyle(color: AppColors.ok, fontWeight: FontWeight.w700),
+                                                  style: TextStyle(
+                                                    color: AppColors.ok,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
                                                 ),
                                             ],
                                           ),
@@ -439,7 +563,11 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> with SingleTickerPr
                                 color: AppColors.brandSoft,
                                 borderRadius: BorderRadius.circular(14),
                               ),
-                              child: const Icon(Icons.coffee_rounded, color: AppColors.brandDeep, size: 20),
+                              child: const Icon(
+                                Icons.coffee_rounded,
+                                color: AppColors.brandDeep,
+                                size: 20,
+                              ),
                             ),
                           ),
                         ],

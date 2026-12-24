@@ -50,6 +50,10 @@ class OnboardingScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
+                  TextButton(
+                    onPressed: notifier.openSignIn,
+                    child: const Text('Sign in'),
+                  ),
                 ],
               ),
             ),
@@ -171,10 +175,10 @@ class OnboardingScreen extends ConsumerWidget {
                       child: CustomPaint(painter: _ObRadarPainter()),
                     ),
                   ),
-                  _obPin(c, 'p0', 0.30, 0.24, 60),
-                  _obPin(c, 'p1', 0.72, 0.38, 54),
-                  _obPin(c, 'p4', 0.24, 0.64, 50),
-                  _obPin(c, 'p3', 0.74, 0.72, 46),
+                  _obPin(c, 0.30, 0.24, 60),
+                  _obPin(c, 0.72, 0.38, 54),
+                  _obPin(c, 0.24, 0.64, 50),
+                  _obPin(c, 0.74, 0.72, 46),
                 ],
               );
             },
@@ -236,7 +240,7 @@ class OnboardingScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Kartik asked you for a coffee',
+                              'A neighbor asked you for a coffee',
                               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
                             ),
                             Text(
@@ -349,7 +353,7 @@ class OnboardingScreen extends ConsumerWidget {
             right: 36,
             top: 168,
             child: PersonAvatar(
-              personId: 'p4',
+              personId: 'illustration',
               size: 64,
               border: Border.all(color: Colors.white, width: 4),
             ),
@@ -395,19 +399,15 @@ class OnboardingScreen extends ConsumerWidget {
     );
   }
 
-  Widget _obPin(BoxConstraints c, String id, double xf, double yf, double sz) {
-    final p = personById(id)!;
+  Widget _obPin(BoxConstraints c, double xf, double yf, double sz) {
     return Positioned(
       left: c.maxWidth * xf - 45,
       top: c.maxHeight * yf - 36,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          PersonAvatar(
-            personId: id,
-            size: sz,
-            border: Border.all(color: Colors.white, width: 3),
-          ),
+          CircleAvatar(radius: sz / 2, backgroundColor: AppColors.brand,
+            child: const Icon(Icons.person_outline, color: Colors.white)),
           const SizedBox(height: 4),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
@@ -422,7 +422,7 @@ class OnboardingScreen extends ConsumerWidget {
               ],
             ),
             child: Text(
-              '${p.firstName} · ${formatDist(p.dist)}',
+              'Nearby',
               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
             ),
           ),

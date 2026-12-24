@@ -17,12 +17,11 @@ class CommentsSheet extends ConsumerStatefulWidget {
 class _CommentsSheetState extends ConsumerState<CommentsSheet> {
   final TextEditingController _ctrl = TextEditingController();
 
-  static const _pool = [
-    ['p0', 'Congrats! Well deserved.'],
-    ['p4', 'Love this. Coffee soon?'],
-    ['p2', 'This is so cool to see from our building.'],
-    ['p6', 'Sharing this with my team.'],
-  ];
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() => ref.read(appProvider.notifier).loadComments(widget.post.id));
+  }
 
   @override
   void dispose() {
@@ -40,9 +39,6 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(appProvider);
-    final base = widget.post.pid == 'me'
-        ? <List<String>>[]
-        : _pool.where((c) => c[0] != widget.post.pid).take(2).toList();
     final mine = state.comments[widget.post.id] ?? [];
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
@@ -90,7 +86,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
           const SizedBox(height: 8),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 320),
-            child: (base.isEmpty && mine.isEmpty)
+            child: mine.isEmpty
                 ? const Padding(
                     padding: EdgeInsets.symmetric(vertical: 22),
                     child: Text(
@@ -101,12 +97,10 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                 : ListView(
                     shrinkWrap: true,
                     children: [
-                      ...base.map((c) {
-                        final p = personById(c[0])!;
-                        return _commentRow(c[0], p.name, p.role, c[1], state.me);
-                      }),
                       ...mine.map((c) {
-                        return _commentRow('me', state.me.name, formatAgo(c.ts), c.x, state.me);
+                        return _commentRow(c.pid.isEmpty ? 'me' : c.pid,
+                            c.name.isEmpty ? state.me.name : c.name,
+                            c.role.isEmpty ? formatAgo(c.ts) : c.role, c.x, state.me);
                       }),
                     ],
                   ),

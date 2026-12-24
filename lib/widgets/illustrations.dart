@@ -164,7 +164,7 @@ class PersonAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget child;
-    if (personId == 'me') {
+    if (personId == 'me' || (me?.id.isNotEmpty == true && personId == me?.id)) {
       final photoPath = me?.photoPath ?? '';
       if (photoPath.startsWith('/uploads/') || photoPath.startsWith('http')) {
         child = Image.network(
@@ -204,7 +204,18 @@ class PersonAvatar extends StatelessWidget {
       }
     } else {
       final p = personById(personId);
-      if (p != null && p.hasPhotoAsset) {
+      if (p != null && p.photoUrl.isNotEmpty) {
+        child = Image.network(
+          ApiClient.resolveMediaUrl(p.photoUrl),
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => CustomPaint(
+            size: Size.square(size),
+            painter: FaceAvatarPainter(person: p),
+          ),
+        );
+      } else if (p != null && p.hasPhotoAsset) {
         child = Image.asset(
           'assets/photos/${p.id}.jpg',
           width: size,
@@ -238,7 +249,7 @@ class PersonAvatar extends StatelessWidget {
   }
 }
 
-/// Drawn SVG-equivalent portrait for people without a photo (e.g. p5 Vikram)
+/// Drawn portrait for people without a photo.
 class FaceAvatarPainter extends CustomPainter {
   final Person person;
   final bool drawBg;

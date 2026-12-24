@@ -150,9 +150,8 @@ class _MatchScreenState extends ConsumerState<MatchScreen> with SingleTickerProv
                     children: [
                       _ticketRow(Icons.access_time_rounded, 'When', slot),
                       Divider(height: 1, color: Colors.white.withValues(alpha: 0.08)),
-                      _ticketRow(Icons.location_on_outlined, 'Where', 'Tapri outside ${kBuildings[p.b].name}'),
-                      Divider(height: 1, color: Colors.white.withValues(alpha: 0.08)),
-                      _ticketRow(Icons.calendar_today_rounded, 'Calendar', 'Added with a 15 min reminder'),
+                      if ((state.planPlaces[p.id] ?? '').isNotEmpty)
+                        _ticketRow(Icons.location_on_outlined, 'Where', state.planPlaces[p.id]!),
                     ],
                   ),
                 ),

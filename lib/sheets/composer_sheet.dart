@@ -69,7 +69,7 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(appProvider);
-    final joinedComms = kCommunities.where((c) => state.joined[c.id] == true).toList();
+    final joinedComms = state.communities.where((c) => state.joined[c.id] == true).toList();
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(

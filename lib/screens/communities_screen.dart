@@ -35,9 +35,9 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
     final notifier = ref.read(appProvider.notifier);
     final q = _query.trim().toLowerCase();
     final filtered = q.isEmpty
-        ? kCommunities
-        : kCommunities.where((c) {
-            final bName = kBuildings[c.b].name.toLowerCase();
+        ? state.communities
+        : state.communities.where((c) {
+            final bName = buildingByIndex(c.b).name.toLowerCase();
             return c.name.toLowerCase().contains(q) ||
                 c.about.toLowerCase().contains(q) ||
                 bName.contains(q);
@@ -101,7 +101,7 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                     child: Text(
-                      'Groups that meet within walking distance of ${kBuildings[state.me.buildingIndex].name}.',
+                      'Groups that meet within walking distance of ${buildingByIndex(state.me.buildingIndex).name}.',
                       style: const TextStyle(fontSize: 14, color: AppColors.muted),
                     ),
                   ),
@@ -117,7 +117,7 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
                     ),
                   ...filtered.map((c) {
                     final isJoined = state.joined[c.id] == true;
-                    final dist = kBuildings[c.b].dist == 0 ? 60 : kBuildings[c.b].dist;
+                    final dist = buildingByIndex(c.b).dist == 0 ? 60 : buildingByIndex(c.b).dist;
                     return AppCard(
                       margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                       child: ClipRRect(
@@ -150,7 +150,7 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
                                     text: TextSpan(
                                       style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
                                       children: [
-                                        TextSpan(text: '${kBuildings[c.b].name} · '),
+                                        TextSpan(text: '${buildingByIndex(c.b).name} · '),
                                         TextSpan(
                                           text: formatDist(dist),
                                           style: const TextStyle(color: AppColors.brandDeep, fontWeight: FontWeight.w800),
@@ -166,7 +166,7 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
                                       _MemberStack(
                                         ids: c.mem.take(4).toList(),
                                         size: 28,
-                                        countText: '${c.n + (isJoined ? 1 : 0)} members',
+                                        countText: '${c.n} members',
                                       ),
                                       BrewButton(
                                         label: isJoined ? 'Joined' : 'Join',
@@ -210,7 +210,7 @@ class CommunityDetailScreen extends ConsumerWidget {
     final notifier = ref.read(appProvider.notifier);
     final c = community;
     final isJoined = state.joined[c.id] == true;
-    final dist = kBuildings[c.b].dist == 0 ? 60 : kBuildings[c.b].dist;
+    final dist = buildingByIndex(c.b).dist == 0 ? 60 : buildingByIndex(c.b).dist;
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
@@ -253,7 +253,7 @@ class CommunityDetailScreen extends ConsumerWidget {
                   text: TextSpan(
                     style: const TextStyle(fontSize: 13.5, color: AppColors.muted),
                     children: [
-                      TextSpan(text: '${kBuildings[c.b].name} · '),
+                      TextSpan(text: '${buildingByIndex(c.b).name} · '),
                       TextSpan(
                         text: '${formatDist(dist)} away',
                         style: const TextStyle(color: AppColors.brandDeep, fontWeight: FontWeight.w800),
@@ -297,7 +297,7 @@ class CommunityDetailScreen extends ConsumerWidget {
                     _MemberStack(
                       ids: c.mem,
                       size: 32,
-                      countText: '${c.n + (isJoined ? 1 : 0)} members',
+                      countText: '${c.n} members',
                     ),
                     BrewButton(
                       label: isJoined ? 'Joined' : 'Join',

@@ -1,16 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/models.dart';
 import '../services/api_client.dart';
+import '../services/live_chat_service.dart';
 
-enum AppRoute { splash, onboard, setup, main }
+enum AppRoute { splash, onboard, setup, signIn, main }
 
 const Object _unset = Object();
 
@@ -31,7 +33,9 @@ class AppState {
 
   // Nearby filter & live discovery
   final String roleFilter;
+  final int nearbyRadiusMeters;
   final List<Person> nearbyPeople;
+  final List<Community> communities;
   final bool isScanningNearby;
 
   // Requests & Match
@@ -44,6 +48,7 @@ class AppState {
   final Map<String, List<String>> inNotes;
   final Map<String, bool> accepted;
   final Map<String, List<String>> plans;
+  final Map<String, String> planPlaces;
 
   // Match celebration context
   final String matchWith;
@@ -87,25 +92,26 @@ class AppState {
     this.obSlide = 0,
     this.setupStep = 0,
     this.roleFilter = 'All',
-    this.nearbyPeople = kPeople,
+    this.nearbyRadiusMeters = 1500,
+    this.nearbyPeople = const [],
+    this.communities = const [],
     this.isScanningNearby = false,
     this.reqTab = 'in',
     this.selectedKind = 'coffee',
     this.selectedSlot = 'Today 6:00 PM',
     this.sent = const {},
     this.outNotes = const {},
-    this.inReq = const {'p3': 'wait', 'p6': 'wait'},
+    this.inReq = const {},
     this.inNotes = const {},
-    this.accepted = const {'p4': true},
-    this.plans = const {
-      'p4': ['coffee', 'Today 6:00 PM'],
-    },
-    this.matchWith = 'p3',
-    this.matchKind = const ['chai', 'Today 4:30 PM'],
+    this.accepted = const {},
+    this.plans = const {},
+    this.planPlaces = const {},
+    this.matchWith = '',
+    this.matchKind = const [],
     this.userPosts = const [],
     this.liked = const {},
     this.comments = const {},
-    this.joined = const {'c2': true},
+    this.joined = const {},
     Map<String, List<ChatMessage>>? chat,
     this.unread = const {},
     this.activeChatPersonId,
@@ -118,36 +124,18 @@ class AppState {
     this.locationPromptedThisSession = false,
     this.currentNotification,
     this.currentToast,
-  })  : me = me ?? UserProfile(),
-        chat = chat ?? defaultChat;
+  }) : me = me ?? UserProfile(),
+       chat = chat ?? defaultChat;
 
-  static const Map<String, List<ChatMessage>> defaultChat = {
-    'p4': [
-      ChatMessage(
-        f: 'them',
-        x: 'Hey Kartik! Saw you are in Vista Tower too. Loved your post on hiring.',
-        t: '5:12 PM',
-      ),
-      ChatMessage(
-        f: 'me',
-        x: 'Thank you! Would love to hear how Pixelmint hires designers.',
-        t: '5:14 PM',
-      ),
-      ChatMessage(
-        f: 'them',
-        x: 'Happy to. Ground floor café at 6?',
-        t: '5:15 PM',
-      ),
-    ],
-  };
+  static const Map<String, List<ChatMessage>> defaultChat = {};
 
   int get pendingReceivedCount => inReq.values.where((v) => v == 'wait').length;
   int get unreadChatsCount => unread.length;
-  List<PostItem> get allPosts => [...userPosts, ...kSamplePosts];
+  List<PostItem> get allPosts => userPosts;
   String get activeLocationName =>
       (currentLocationName != null && currentLocationName!.isNotEmpty)
-          ? currentLocationName!
-          : kBuildings[me.buildingIndex].name;
+      ? currentLocationName!
+      : buildingByIndex(me.buildingIndex).name;
 
   AppState copyWith({
     AppRoute? route,
@@ -161,7 +149,9 @@ class AppState {
     int? obSlide,
     int? setupStep,
     String? roleFilter,
+    int? nearbyRadiusMeters,
     List<Person>? nearbyPeople,
+    List<Community>? communities,
     bool? isScanningNearby,
     String? reqTab,
     String? selectedKind,
@@ -172,6 +162,7 @@ class AppState {
     Map<String, List<String>>? inNotes,
     Map<String, bool>? accepted,
     Map<String, List<String>>? plans,
+    Map<String, String>? planPlaces,
     String? matchWith,
     List<String>? matchKind,
     List<PostItem>? userPosts,
@@ -203,7 +194,9 @@ class AppState {
       obSlide: obSlide ?? this.obSlide,
       setupStep: setupStep ?? this.setupStep,
       roleFilter: roleFilter ?? this.roleFilter,
+      nearbyRadiusMeters: nearbyRadiusMeters ?? this.nearbyRadiusMeters,
       nearbyPeople: nearbyPeople ?? this.nearbyPeople,
+      communities: communities ?? this.communities,
       isScanningNearby: isScanningNearby ?? this.isScanningNearby,
       reqTab: reqTab ?? this.reqTab,
       selectedKind: selectedKind ?? this.selectedKind,
@@ -214,6 +207,7 @@ class AppState {
       inNotes: inNotes ?? this.inNotes,
       accepted: accepted ?? this.accepted,
       plans: plans ?? this.plans,
+      planPlaces: planPlaces ?? this.planPlaces,
       matchWith: matchWith ?? this.matchWith,
       matchKind: matchKind ?? this.matchKind,
       userPosts: userPosts ?? this.userPosts,
@@ -227,13 +221,19 @@ class AppState {
           : activeChatPersonId as String?,
       isTyping: isTyping ?? this.isTyping,
       visibleOnRadar: visibleOnRadar ?? this.visibleOnRadar,
-      socShowOnlyAfterCoffee: socShowOnlyAfterCoffee ?? this.socShowOnlyAfterCoffee,
+      socShowOnlyAfterCoffee:
+          socShowOnlyAfterCoffee ?? this.socShowOnlyAfterCoffee,
       currentLocationName: identical(currentLocationName, _unset)
           ? this.currentLocationName
           : currentLocationName as String?,
-      latitude: identical(latitude, _unset) ? this.latitude : latitude as double?,
-      longitude: identical(longitude, _unset) ? this.longitude : longitude as double?,
-      locationPromptedThisSession: locationPromptedThisSession ?? this.locationPromptedThisSession,
+      latitude: identical(latitude, _unset)
+          ? this.latitude
+          : latitude as double?,
+      longitude: identical(longitude, _unset)
+          ? this.longitude
+          : longitude as double?,
+      locationPromptedThisSession:
+          locationPromptedThisSession ?? this.locationPromptedThisSession,
       currentNotification: identical(currentNotification, _unset)
           ? this.currentNotification
           : currentNotification as AppNotificationData?,
@@ -251,9 +251,9 @@ class AppNotifier extends Notifier<AppState> {
 
   Timer? _notifTimer;
   Timer? _toastTimer;
-  Timer? _incomingTimer;
-  final Random _rng = Random();
+  Timer? _chatPollTimer;
   final ApiClient _api = ApiClient();
+  final LiveChatService _liveChat = LiveChatService();
   bool _backendOnline = false;
   bool _disposed = false;
 
@@ -269,16 +269,22 @@ class AppNotifier extends Notifier<AppState> {
       _disposed = true;
       _notifTimer?.cancel();
       _toastTimer?.cancel();
-      _incomingTimer?.cancel();
+      _chatPollTimer?.cancel();
+      _liveChat.disconnect();
     });
     Future.microtask(init);
     return AppState();
   }
 
   Future<void> init() async {
+    unawaited(_loadBuildings());
     try {
       final prefs = await SharedPreferences.getInstance();
       if (_disposed) return;
+      if (prefs.getString(_tokenKey)?.isNotEmpty != true) {
+        await prefs.remove(_storageKey);
+        return;
+      }
       final raw = prefs.getString(_storageKey);
       if (raw != null && raw.isNotEmpty) {
         final data = jsonDecode(raw) as Map<String, dynamic>;
@@ -291,22 +297,34 @@ class AppNotifier extends Notifier<AppState> {
           refreshed: data['refreshed'] as bool?,
           visibleOnRadar: data['visible'] as bool?,
           socShowOnlyAfterCoffee: data['socShow'] as bool?,
-          sent: data['sent'] is Map ? Map<String, String>.from(data['sent'] as Map) : null,
+          sent: data['sent'] is Map
+              ? Map<String, String>.from(data['sent'] as Map)
+              : null,
           outNotes: data['outNotes'] is Map
               ? (data['outNotes'] as Map).map(
                   (k, v) => MapEntry(k as String, List<String>.from(v as List)),
                 )
               : null,
-          inReq: data['inReq'] is Map ? Map<String, String>.from(data['inReq'] as Map) : null,
+          inReq: data['inReq'] is Map
+              ? Map<String, String>.from(data['inReq'] as Map)
+              : null,
           inNotes: data['inNotes'] is Map
               ? (data['inNotes'] as Map).map(
                   (k, v) => MapEntry(k as String, List<String>.from(v as List)),
                 )
               : null,
-          accepted: data['accepted'] is Map ? Map<String, bool>.from(data['accepted'] as Map) : null,
-          liked: data['liked'] is Map ? Map<String, bool>.from(data['liked'] as Map) : null,
-          joined: data['joined'] is Map ? Map<String, bool>.from(data['joined'] as Map) : null,
-          unread: data['unread'] is Map ? Map<String, bool>.from(data['unread'] as Map) : null,
+          accepted: data['accepted'] is Map
+              ? Map<String, bool>.from(data['accepted'] as Map)
+              : null,
+          liked: data['liked'] is Map
+              ? Map<String, bool>.from(data['liked'] as Map)
+              : null,
+          joined: data['joined'] is Map
+              ? Map<String, bool>.from(data['joined'] as Map)
+              : null,
+          unread: data['unread'] is Map
+              ? Map<String, bool>.from(data['unread'] as Map)
+              : null,
           plans: data['plans'] is Map
               ? (data['plans'] as Map).map(
                   (k, v) => MapEntry(k as String, List<String>.from(v as List)),
@@ -314,14 +332,19 @@ class AppNotifier extends Notifier<AppState> {
               : null,
           userPosts: data['posts'] is List
               ? (data['posts'] as List)
-                  .map((e) => PostItem.fromJson(e as Map<String, dynamic>))
-                  .toList()
+                    .map((e) => PostItem.fromJson(e as Map<String, dynamic>))
+                    .toList()
               : null,
           comments: data['cmts'] is Map
               ? (data['cmts'] as Map).map(
                   (k, v) => MapEntry(
                     k as String,
-                    (v as List).map((e) => CommentItem.fromJson(e as Map<String, dynamic>)).toList(),
+                    (v as List)
+                        .map(
+                          (e) =>
+                              CommentItem.fromJson(e as Map<String, dynamic>),
+                        )
+                        .toList(),
                   ),
                 )
               : null,
@@ -329,7 +352,12 @@ class AppNotifier extends Notifier<AppState> {
               ? (data['chat'] as Map).map(
                   (k, v) => MapEntry(
                     k as String,
-                    (v as List).map((e) => ChatMessage.fromJson(e as Map<String, dynamic>)).toList(),
+                    (v as List)
+                        .map(
+                          (e) =>
+                              ChatMessage.fromJson(e as Map<String, dynamic>),
+                        )
+                        .toList(),
                   ),
                 )
               : null,
@@ -342,21 +370,42 @@ class AppNotifier extends Notifier<AppState> {
     unawaited(_syncFromBackend());
   }
 
+  Future<void> _loadBuildings() async {
+    try {
+      final response = await _api.getBuildings();
+      final buildings = (response['buildings'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(
+            (item) => Building(
+              item['id'] as int,
+              item['name'] as String,
+              item['dist'] as int? ?? 0,
+            ),
+          );
+      setBuildings(buildings);
+      if (!_disposed) state = state.copyWith();
+    } catch (_) {
+      // Profile setup remains available while the backend is unavailable.
+    }
+  }
+
   Future<void> _syncFromBackend() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedToken = prefs.getString(_tokenKey);
-      if (savedToken != null && savedToken.isNotEmpty) {
-        _api.token = savedToken;
-      } else {
-        final loginData = await _api.demoLogin();
-        final token = loginData['token'] as String?;
-        if (token != null && token.isNotEmpty) {
-          await prefs.setString(_tokenKey, token);
-        }
-      }
+      if (savedToken == null || savedToken.isEmpty) return;
+      _api.token = savedToken;
+      _liveChat.connect(
+        token: savedToken,
+        onMessage: _onLiveMessage,
+        onReconnect: () {
+          final personId = state.activeChatPersonId;
+          if (personId != null) unawaited(_loadChat(personId));
+        },
+      );
       if (_disposed) return;
       _backendOnline = true;
+      await _loadBuildings();
 
       final results = await Future.wait([
         _api.getMe(),
@@ -364,6 +413,12 @@ class AppNotifier extends Notifier<AppState> {
         _api.getUpcomingPlans(),
         _api.getPosts(),
         _api.getCommunities(),
+        _api.getNearby(
+          lat: state.latitude,
+          lng: state.longitude,
+          radiusMeters: state.nearbyRadiusMeters,
+        ),
+        _api.getChats(),
       ]);
       if (_disposed) return;
 
@@ -372,6 +427,22 @@ class AppNotifier extends Notifier<AppState> {
       final plansData = results[2];
       final postsData = results[3];
       final commData = results[4];
+      final nearbyData = results[5];
+      final chatsData = results[6];
+
+      for (final group in [
+        reqData['incoming'],
+        reqData['outgoing'],
+        plansData['plans'],
+      ]) {
+        for (final raw in (group as List? ?? const [])) {
+          final entry = raw as Map<String, dynamic>;
+          final person = entry['person'];
+          if (person is Map<String, dynamic>) {
+            setLivePeople([Person.fromJson(person)]);
+          }
+        }
+      }
 
       final nextMe = UserProfile.fromJson(meData);
       final nextInReq = <String, String>{};
@@ -402,6 +473,7 @@ class AppNotifier extends Notifier<AppState> {
 
       final nextAccepted = <String, bool>{};
       final nextPlans = <String, List<String>>{};
+      final nextPlanPlaces = <String, String>{};
       for (final p in (plansData['plans'] as List? ?? const [])) {
         final m = p as Map<String, dynamic>;
         final pid = m['personId'] as String;
@@ -410,6 +482,7 @@ class AppNotifier extends Notifier<AppState> {
           m['kind'] as String? ?? 'coffee',
           m['slot'] as String? ?? 'Today 6:00 PM',
         ];
+        nextPlanPlaces[pid] = m['place'] as String? ?? '';
       }
 
       final nextLiked = <String, bool>{};
@@ -431,25 +504,51 @@ class AppNotifier extends Notifier<AppState> {
         }
       }
 
-      // Separate non-sample posts into userPosts so allPosts doesn't duplicate kSamplePosts
-      final sampleIds = kSamplePosts.map((e) => e.id).toSet();
-      final customPosts = backendPosts.where((p) => !sampleIds.contains(p.id)).toList();
+      final communities = (commData['communities'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(Community.fromJson)
+          .toList();
+      final people = (nearbyData['people'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(Person.fromJson)
+          .toList();
+      setLivePeople(people);
+      final unread = <String, bool>{};
+      for (final raw in (chatsData['threads'] as List? ?? const [])) {
+        final thread = raw as Map<String, dynamic>;
+        if (thread['unread'] == true) {
+          unread[thread['personId'] as String] = true;
+        }
+      }
 
       state = state.copyWith(
         me: nextMe,
-        inReq: nextInReq.isNotEmpty ? nextInReq : state.inReq,
-        inNotes: nextInNotes.isNotEmpty ? nextInNotes : state.inNotes,
+        inReq: nextInReq,
+        inNotes: nextInNotes,
         sent: nextSent,
         outNotes: nextOutNotes,
-        accepted: nextAccepted.isNotEmpty ? nextAccepted : state.accepted,
-        plans: nextPlans.isNotEmpty ? nextPlans : state.plans,
-        userPosts: customPosts,
-        liked: {...state.liked, ...nextLiked},
-        joined: nextJoined.isNotEmpty ? nextJoined : state.joined,
+        accepted: nextAccepted,
+        plans: nextPlans,
+        planPlaces: nextPlanPlaces,
+        userPosts: backendPosts,
+        nearbyPeople: people,
+        communities: communities,
+        unread: unread,
+        liked: nextLiked,
+        joined: nextJoined,
       );
       _save();
-    } catch (_) {
+    } catch (error) {
       _backendOnline = false;
+      if (error is ApiException && error.statusCode == 401 && !_disposed) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_tokenKey);
+        await prefs.remove(_storageKey);
+        _api.token = null;
+        _liveChat.disconnect();
+        clearLivePeople();
+        state = AppState(route: AppRoute.signIn);
+      }
     }
   }
 
@@ -507,8 +606,12 @@ class AppNotifier extends Notifier<AppState> {
         'unread': state.unread,
         'plans': state.plans,
         'posts': state.userPosts.map((e) => e.toJson()).toList(),
-        'cmts': state.comments.map((k, v) => MapEntry(k, v.map((c) => c.toJson()).toList())),
-        'chat': state.chat.map((k, v) => MapEntry(k, v.map((m) => m.toJson()).toList())),
+        'cmts': state.comments.map(
+          (k, v) => MapEntry(k, v.map((c) => c.toJson()).toList()),
+        ),
+        'chat': state.chat.map(
+          (k, v) => MapEntry(k, v.map((m) => m.toJson()).toList()),
+        ),
       };
       await prefs.setString(_storageKey, jsonEncode(payload));
     } catch (_) {}
@@ -522,47 +625,9 @@ class AppNotifier extends Notifier<AppState> {
         if (_disposed) return;
         state = state.copyWith(showHomeSkeleton: false);
       });
-      _scheduleIncomingRequest();
     } else {
       state = state.copyWith(route: AppRoute.onboard);
     }
-  }
-
-  void _scheduleIncomingRequest() {
-    if (state.gotIn || _incomingTimer != null) return;
-    _incomingTimer = Timer(const Duration(seconds: 16), () {
-      if (_disposed || state.gotIn) return;
-      final nextInReq = {...state.inReq, 'p0': 'wait'};
-      final nextInNotes = {
-        ...state.inNotes,
-        'p0': [
-          'coffee',
-          'Today 5:30 PM',
-          'Hey! Saw your post about hiring. Coffee at the ground floor café?',
-        ],
-      };
-      state = state.copyWith(
-        gotIn: true,
-        inReq: nextInReq,
-        inNotes: nextInNotes,
-      );
-      _save();
-      showNotification(
-        AppNotificationData(
-          personId: 'p0',
-          title: 'Riya Malhotra wants a coffee',
-          body: 'Today 5:30 PM · Ground floor café',
-          onTap: () {
-            state = state.copyWith(
-              reqTab: 'in',
-              mainTab: 2,
-              route: AppRoute.main,
-            );
-            onOpenRequestsFromNotif?.call();
-          },
-        ),
-      );
-    });
   }
 
   void setTab(int idx) {
@@ -570,6 +635,8 @@ class AppNotifier extends Notifier<AppState> {
     state = state.copyWith(mainTab: idx);
     if (idx == 1) {
       unawaited(scanNearby());
+    } else if (idx == 2 && _backendOnline) {
+      unawaited(_syncFromBackend());
     }
   }
 
@@ -581,12 +648,10 @@ class AppNotifier extends Notifier<AppState> {
     List<Person>? fetched;
     final scanDelay = Future<void>.delayed(const Duration(milliseconds: 950));
     try {
-      if (!_backendOnline) {
-        await _api.demoLogin();
-        _backendOnline = true;
-      }
+      if (!_backendOnline) throw StateError('Not signed in');
       final res = await _api.getNearby(
         role: activeRole,
+        radiusMeters: state.nearbyRadiusMeters,
         lat: state.latitude,
         lng: state.longitude,
       );
@@ -596,7 +661,7 @@ class AppNotifier extends Notifier<AppState> {
           .map(Person.fromJson)
           .toList();
     } catch (_) {
-      // Keep local kPeople fallback when offline
+      // Keep the list empty until the backend is available
     }
 
     await scanDelay;
@@ -605,6 +670,7 @@ class AppNotifier extends Notifier<AppState> {
       isScanningNearby: false,
       nearbyPeople: fetched ?? state.nearbyPeople,
     );
+    if (fetched != null) setLivePeople(fetched);
   }
 
   void setReqTab(String key) {
@@ -635,6 +701,66 @@ class AppNotifier extends Notifier<AppState> {
     state = state.copyWith(route: AppRoute.setup, setupStep: 0);
   }
 
+  void openSignIn() {
+    state = state.copyWith(route: AppRoute.signIn);
+  }
+
+  void backFromSignIn() {
+    state = state.copyWith(route: AppRoute.onboard);
+  }
+
+  Future<void> signIn(String email, String password) async {
+    clearLivePeople();
+    final data = await _api.login(email.trim(), password);
+    final token = data['token'] as String?;
+    if (token == null || token.isEmpty) {
+      throw StateError('Login returned no token');
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_tokenKey, token);
+    _backendOnline = true;
+    await _loadBuildings();
+    state = AppState(
+      route: AppRoute.main,
+      onboarded: true,
+      me: UserProfile.fromJson(data['user'] as Map<String, dynamic>),
+    );
+    await _syncFromBackend();
+  }
+
+  Future<void> register(String email, String password) async {
+    clearLivePeople();
+    final data = await _api.register(
+      email: email.trim(),
+      password: password,
+      name: state.me.name,
+      role: state.me.role,
+      co: state.me.co,
+      bio: state.me.bio,
+      buildingIndex: state.me.buildingIndex,
+    );
+    final token = data['token'] as String?;
+    if (token == null || token.isEmpty) {
+      throw StateError('Registration returned no token');
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_tokenKey, token);
+    _backendOnline = true;
+    await _loadBuildings();
+    completeSetup();
+    final photo = state.me.photoPath;
+    if (photo.isNotEmpty &&
+        !photo.startsWith('/uploads/') &&
+        !photo.startsWith('http')) {
+      try {
+        await _api.uploadProfilePhoto(photo);
+      } catch (_) {
+        showToast('Profile created. Photo upload failed.');
+      }
+    }
+    await _syncFromBackend();
+  }
+
   void openEditProfile() {
     state = state.copyWith(setupStep: 0, route: AppRoute.setup);
   }
@@ -654,12 +780,16 @@ class AppNotifier extends Notifier<AppState> {
     state = state.copyWith(me: nextMe);
     _save();
     if (_backendOnline) {
-      unawaited(_api.updateMe({
-        'name': nextMe.name,
-        'role': nextMe.role,
-        'co': nextMe.co,
-        'bio': nextMe.bio,
-      }).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api
+            .updateMe({
+              'name': nextMe.name,
+              'role': nextMe.role,
+              'co': nextMe.co,
+              'bio': nextMe.bio,
+            })
+            .catchError((_) => <String, dynamic>{}),
+      );
     }
   }
 
@@ -668,12 +798,17 @@ class AppNotifier extends Notifier<AppState> {
     _save();
     showToast('Photo updated');
     if (_backendOnline) {
-      unawaited(_api.uploadProfilePhoto(path).then((url) {
-        if (url != null && !_disposed) {
-          state = state.copyWith(me: state.me.copyWith(photoPath: url));
-          _save();
-        }
-      }).catchError((_) {}));
+      unawaited(
+        _api
+            .uploadProfilePhoto(path)
+            .then((url) {
+              if (url != null && !_disposed) {
+                state = state.copyWith(me: state.me.copyWith(photoPath: url));
+                _save();
+              }
+            })
+            .catchError((_) {}),
+      );
     }
   }
 
@@ -684,10 +819,11 @@ class AppNotifier extends Notifier<AppState> {
     );
     _save();
     if (_backendOnline) {
-      unawaited(_api.updateLocation(
-        buildingIndex: idx,
-        currentLocationName: null,
-      ).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api
+            .updateLocation(buildingIndex: idx, currentLocationName: null)
+            .catchError((_) => <String, dynamic>{}),
+      );
     }
   }
 
@@ -706,11 +842,15 @@ class AppNotifier extends Notifier<AppState> {
     );
     showToast('Location set to $name');
     if (_backendOnline) {
-      unawaited(_api.updateLocation(
-        latitude: lat,
-        longitude: lng,
-        currentLocationName: name,
-      ).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api
+            .updateLocation(
+              latitude: lat,
+              longitude: lng,
+              currentLocationName: name,
+            )
+            .catchError((_) => <String, dynamic>{}),
+      );
     }
   }
 
@@ -720,7 +860,8 @@ class AppNotifier extends Notifier<AppState> {
       double? lng = state.longitude;
       if (lat == null || lng == null) {
         final perm = await Geolocator.checkPermission();
-        if (perm == LocationPermission.whileInUse || perm == LocationPermission.always) {
+        if (perm == LocationPermission.whileInUse ||
+            perm == LocationPermission.always) {
           final pos = await Geolocator.getCurrentPosition(
             locationSettings: const LocationSettings(
               accuracy: LocationAccuracy.medium,
@@ -732,12 +873,11 @@ class AppNotifier extends Notifier<AppState> {
         }
       }
       if (lat == null || lng == null) return const [];
-      if (!_backendOnline) {
-        await _api.demoLogin();
-        _backendOnline = true;
-      }
+      if (!_backendOnline) return const [];
       final res = await _api.getNearbyPlaces(lat: lat, lng: lng);
-      return (res['places'] as List? ?? const []).whereType<Map<String, dynamic>>().toList();
+      return (res['places'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
     } catch (_) {
       return const [];
     }
@@ -746,12 +886,11 @@ class AppNotifier extends Notifier<AppState> {
   Future<List<Map<String, dynamic>>> searchRealPlaces(String query) async {
     try {
       if (query.trim().length < 2) return const [];
-      if (!_backendOnline) {
-        await _api.demoLogin();
-        _backendOnline = true;
-      }
+      if (!_backendOnline) return const [];
       final res = await _api.searchPlaces(query);
-      return (res['places'] as List? ?? const []).whereType<Map<String, dynamic>>().toList();
+      return (res['places'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
     } catch (_) {
       return const [];
     }
@@ -783,9 +922,13 @@ class AppNotifier extends Notifier<AppState> {
         ),
       );
 
-      String label = '${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}';
+      String label =
+          '${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}';
       try {
-        final placemarks = await Geocoding().placemarkFromCoordinates(pos.latitude, pos.longitude);
+        final placemarks = await Geocoding().placemarkFromCoordinates(
+          pos.latitude,
+          pos.longitude,
+        );
         if (placemarks.isNotEmpty) {
           final p = placemarks.first;
           final parts = [
@@ -826,12 +969,16 @@ class AppNotifier extends Notifier<AppState> {
     );
     _save();
     if (_backendOnline) {
-      unawaited(_api.updateMe({
-        'linkedin': li.trim(),
-        'instagram': ig.trim(),
-        'youtube': yt.trim(),
-        'facebook': fb.trim(),
-      }).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api
+            .updateMe({
+              'linkedin': li.trim(),
+              'instagram': ig.trim(),
+              'youtube': yt.trim(),
+              'facebook': fb.trim(),
+            })
+            .catchError((_) => <String, dynamic>{}),
+      );
     }
   }
 
@@ -847,13 +994,17 @@ class AppNotifier extends Notifier<AppState> {
       showToast('Profile updated');
     } else {
       showToast('Profile ready. You are visible nearby.');
-      _scheduleIncomingRequest();
     }
     _save();
   }
 
   void setRoleFilter(String role) {
     state = state.copyWith(roleFilter: role);
+  }
+
+  void setNearbyRadius(int radiusMeters) {
+    state = state.copyWith(nearbyRadiusMeters: radiusMeters, nearbyPeople: []);
+    unawaited(scanNearby());
   }
 
   void toggleLike(String postId) {
@@ -870,11 +1021,36 @@ class AppNotifier extends Notifier<AppState> {
     final clean = text.trim();
     if (clean.isEmpty) return;
     final list = [...(state.comments[postId] ?? <CommentItem>[])];
-    list.add(CommentItem(x: clean, ts: DateTime.now().millisecondsSinceEpoch));
+    list.add(
+      CommentItem(
+        x: clean,
+        ts: DateTime.now().millisecondsSinceEpoch,
+        pid: state.me.id,
+        name: state.me.name,
+        role: state.me.role,
+      ),
+    );
     state = state.copyWith(comments: {...state.comments, postId: list});
     _save();
     if (_backendOnline) {
-      unawaited(_api.addComment(postId, clean).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api.addComment(postId, clean).catchError((_) => <String, dynamic>{}),
+      );
+    }
+  }
+
+  Future<void> loadComments(String postId) async {
+    if (!_backendOnline) return;
+    try {
+      final result = await _api.getComments(postId);
+      if (_disposed) return;
+      final comments = (result['comments'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(CommentItem.fromJson)
+          .toList();
+      state = state.copyWith(comments: {...state.comments, postId: comments});
+    } catch (_) {
+      showToast('Could not load comments');
     }
   }
 
@@ -886,7 +1062,7 @@ class AppNotifier extends Notifier<AppState> {
   }) {
     final post = PostItem(
       id: 'u${DateTime.now().millisecondsSinceEpoch}',
-      pid: 'me',
+      pid: state.me.id,
       ts: DateTime.now().millisecondsSinceEpoch,
       text: text.trim(),
       imgPath: imgPath,
@@ -895,9 +1071,13 @@ class AppNotifier extends Notifier<AppState> {
     );
     state = state.copyWith(userPosts: [post, ...state.userPosts]);
     _save();
-    showToast('Posted for people nearby');
     if (_backendOnline) {
       unawaited(_uploadAndCreatePost(post));
+    } else {
+      state = state.copyWith(
+        userPosts: state.userPosts.where((p) => p.id != post.id).toList(),
+      );
+      showToast('Sign in to publish a post');
     }
   }
 
@@ -906,11 +1086,14 @@ class AppNotifier extends Notifier<AppState> {
       final uploadedMedia = <Map<String, dynamic>>[];
       String? uploadedImgPath = post.imgPath;
       for (final m in post.media) {
-        if (m.filePath != null && m.filePath!.isNotEmpty && !m.filePath!.startsWith('/uploads/')) {
+        if (m.filePath != null &&
+            m.filePath!.isNotEmpty &&
+            !m.filePath!.startsWith('/uploads/')) {
           final res = await _api.uploadMedia(m.filePath!);
           final url = res['filePath'] as String?;
           if (url != null) {
-            if (m.type == PostMediaType.image && uploadedImgPath == m.filePath) {
+            if (m.type == PostMediaType.image &&
+                uploadedImgPath == m.filePath) {
               uploadedImgPath = url;
             }
             uploadedMedia.add({
@@ -929,15 +1112,48 @@ class AppNotifier extends Notifier<AppState> {
         commId: post.comm,
         media: uploadedMedia,
       );
-    } catch (_) {}
+      if (_disposed) return;
+      final postsRes = await _api.getPosts();
+      final posts = (postsRes['posts'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(PostItem.fromJson)
+          .toList();
+      state = state.copyWith(userPosts: posts);
+      _save();
+      showToast('Posted for people nearby');
+    } catch (_) {
+      if (_disposed) return;
+      state = state.copyWith(
+        userPosts: state.userPosts.where((p) => p.id != post.id).toList(),
+      );
+      _save();
+      showToast('Post could not be published');
+    }
+  }
+
+  Future<bool> deletePost(String postId) async {
+    if (!_backendOnline || postId.startsWith('u')) {
+      showToast('Wait for the post to finish publishing');
+      return false;
+    }
+    try {
+      await _api.deletePost(postId);
+      if (_disposed) return false;
+      state = state.copyWith(
+        userPosts: state.userPosts.where((p) => p.id != postId).toList(),
+      );
+      _save();
+      showToast('Post deleted');
+      return true;
+    } catch (_) {
+      showToast('Could not delete post');
+      return false;
+    }
   }
 
   Future<Map<String, dynamic>?> fetchUserProfile(String personId) async {
     try {
-      if (!_backendOnline) {
-        await _api.demoLogin();
-        _backendOnline = true;
-      }
+      if (!_backendOnline) return null;
       return await _api.getUser(personId);
     } catch (_) {
       return null;
@@ -954,28 +1170,8 @@ class AppNotifier extends Notifier<AppState> {
       showToast('Feed synced');
       return;
     }
-    await Future.delayed(const Duration(milliseconds: 900));
-    if (_disposed) return;
-    final fresh = !state.refreshed;
-    if (fresh) {
-      final post = PostItem(
-        id: 'r1',
-        pid: 'p6',
-        ts: DateTime.now().millisecondsSinceEpoch - 60000,
-        text: 'We are hiring 3 product designers at Talentra, 2 minutes from Vista Business Tower. Happy to chat over coffee if you or a friend are looking.',
-        likes: 12,
-        cm: 3,
-      );
-      state = state.copyWith(
-        refreshed: true,
-        isRefreshingFeed: false,
-        userPosts: [post, ...state.userPosts],
-      );
-      _save();
-    } else {
-      state = state.copyWith(isRefreshingFeed: false);
-    }
-    showToast(fresh ? 'New posts nearby' : 'You are up to date');
+    state = state.copyWith(isRefreshingFeed: false);
+    showToast('Could not refresh. Check your connection.');
   }
 
   void toggleJoinCommunity(String commId) {
@@ -984,17 +1180,24 @@ class AppNotifier extends Notifier<AppState> {
       next.remove(commId);
     } else {
       next[commId] = true;
-      final c = kCommunities.firstWhere((e) => e.id == commId);
-      showToast('Joined ${c.name}');
+      final c = state.communities.where((e) => e.id == commId).firstOrNull;
+      if (c != null) showToast('Joined ${c.name}');
     }
     state = state.copyWith(joined: next);
     _save();
     if (_backendOnline) {
-      unawaited(_api.toggleJoinCommunity(commId).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api.toggleJoinCommunity(commId).catchError((_) => <String, dynamic>{}),
+      );
     }
   }
 
-  void sendCoffeeRequest(String personId, String kind, String slot, {String note = ''}) {
+  void sendCoffeeRequest(
+    String personId,
+    String kind,
+    String slot, {
+    String note = '',
+  }) {
     final p = personById(personId);
     if (p == null) return;
     final cleanNote = note.trim();
@@ -1010,58 +1213,21 @@ class AppNotifier extends Notifier<AppState> {
     _save();
     showToast('${kindById(kind).label} request sent to ${p.firstName}');
     if (_backendOnline) {
-      unawaited(_api.sendRequest(
-        toUserId: personId,
-        kind: kind,
-        slot: slot,
-        note: cleanNote,
-      ).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api
+            .sendRequest(
+              toUserId: personId,
+              kind: kind,
+              slot: slot,
+              note: cleanNote,
+            )
+            .catchError((_) => <String, dynamic>{}),
+      );
     }
-
-    final delayMs = 4200 + _rng.nextInt(2500);
-    Future.delayed(Duration(milliseconds: delayMs), () {
-      if (_disposed || state.accepted[personId] == true) return;
-      final nextChat = {...state.chat};
-      if (!nextChat.containsKey(personId)) {
-        final initialMsgs = <ChatMessage>[];
-        if (cleanNote.isNotEmpty) {
-          initialMsgs.add(ChatMessage(f: 'me', x: cleanNote, t: nowTimeFormatted()));
-        }
-        initialMsgs.add(
-          ChatMessage(
-            f: 'them',
-            x: 'Hi ${state.me.firstName}! $slot works for me. See you there.',
-            t: nowTimeFormatted(),
-          ),
-        );
-        nextChat[personId] = initialMsgs;
-      }
-      state = state.copyWith(
-        accepted: {...state.accepted, personId: true},
-        matchWith: personId,
-        matchKind: [kind, slot],
-        plans: {
-          ...state.plans,
-          personId: [kind, slot],
-        },
-        unread: {...state.unread, personId: true},
-        chat: nextChat,
-      );
-      _save();
-      showNotification(
-        AppNotificationData(
-          personId: personId,
-          title: '${p.firstName} said yes to your ${kindById(kind).label.toLowerCase()}',
-          body: '$slot · tap to see the plan',
-          onTap: () => onOpenMatchFromNotif?.call(personId),
-        ),
-      );
-    });
   }
 
   void acceptIncomingRequest(String personId) {
-    final note = state.inNotes[personId] ??
-        (personId == 'p3' ? ['chai', 'Today 4:30 PM'] : ['coffee', 'Tomorrow 11 AM']);
+    final note = state.inNotes[personId] ?? const ['coffee', ''];
     final kindAndSlot = note.take(2).toList();
     final nextChat = {...state.chat};
     nextChat.putIfAbsent(personId, () => []);
@@ -1076,7 +1242,9 @@ class AppNotifier extends Notifier<AppState> {
     );
     _save();
     if (_backendOnline) {
-      unawaited(_api.acceptRequest(personId).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api.acceptRequest(personId).catchError((_) => <String, dynamic>{}),
+      );
     }
   }
 
@@ -1085,7 +1253,9 @@ class AppNotifier extends Notifier<AppState> {
     _save();
     showToast('Declined quietly. They will not be told.');
     if (_backendOnline) {
-      unawaited(_api.declineRequest(personId).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api.declineRequest(personId).catchError((_) => <String, dynamic>{}),
+      );
     }
   }
 
@@ -1101,11 +1271,16 @@ class AppNotifier extends Notifier<AppState> {
     _save();
     showToast('Plan updated to $slot');
     if (_backendOnline) {
-      unawaited(_api.reschedulePlan(personId, slot).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api
+            .reschedulePlan(personId, slot)
+            .catchError((_) => <String, dynamic>{}),
+      );
     }
   }
 
   void openChat(String personId) {
+    _chatPollTimer?.cancel();
     final nextUnread = {...state.unread}..remove(personId);
     final nextChat = {...state.chat};
     nextChat.putIfAbsent(personId, () => []);
@@ -1116,37 +1291,52 @@ class AppNotifier extends Notifier<AppState> {
     );
     _save();
     if (_backendOnline) {
-      unawaited(_api.getMessages(personId).then((res) {
-        if (_disposed) return;
-        final msgs = (res['messages'] as List? ?? const [])
-            .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
-            .toList();
-        if (msgs.isNotEmpty) {
-          state = state.copyWith(chat: {...state.chat, personId: msgs});
-          _save();
+      unawaited(_loadChat(personId));
+      _chatPollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+        if (state.activeChatPersonId == personId) {
+          unawaited(_loadChat(personId));
         }
-      }).catchError((_) {}));
+      });
     }
   }
 
-  void closeChat() {
-    state = state.copyWith(activeChatPersonId: null);
+  void _onLiveMessage(Map<String, dynamic> payload) {
+    if (_disposed) return;
+    final personId = payload['personId'];
+    final raw = payload['message'];
+    if (personId is! String || raw is! Map) return;
+    final message = ChatMessage.fromJson(Map<String, dynamic>.from(raw));
+    final messages = [...(state.chat[personId] ?? const <ChatMessage>[])];
+    messages.add(message);
+    final unread = {...state.unread};
+    if (state.activeChatPersonId == personId) {
+      unawaited(_loadChat(personId));
+    } else {
+      unread[personId] = true;
+    }
+    state = state.copyWith(
+      chat: {...state.chat, personId: messages},
+      unread: unread,
+    );
+    _save();
   }
 
-  static final List<MapEntry<RegExp, String>> _replyRules = [
-    MapEntry(RegExp(r'late|der', caseSensitive: false), 'No worries, take your time!'),
-    MapEntry(RegExp(r'caf|where|kaha', caseSensitive: false), 'Ground floor café, the one next to the lifts.'),
-    MapEntry(RegExp(r'way|aa raha|coming', caseSensitive: false), 'Great, grabbing a window table.'),
-    MapEntry(RegExp(r'see you|milte', caseSensitive: false), 'See you! ☕'),
-    MapEntry(RegExp(r'thank', caseSensitive: false), 'Anytime!'),
-  ];
+  Future<void> _loadChat(String personId) async {
+    try {
+      final res = await _api.getMessages(personId);
+      if (_disposed) return;
+      final msgs = (res['messages'] as List? ?? const [])
+          .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
+          .toList();
+      state = state.copyWith(chat: {...state.chat, personId: msgs});
+      _save();
+    } catch (_) {}
+  }
 
-  static const List<String> _fallbackReplies = [
-    'Haha, perfect.',
-    'Sounds good! I will grab a window table.',
-    'Sure, bring your laptop, would love to see it.',
-    'See you there!',
-  ];
+  void closeChat() {
+    _chatPollTimer?.cancel();
+    state = state.copyWith(activeChatPersonId: null);
+  }
 
   void sendChatMessage(String personId, String text) {
     final clean = text.trim();
@@ -1156,55 +1346,31 @@ class AppNotifier extends Notifier<AppState> {
     currentMsgs.add(ChatMessage(f: 'me', x: clean, t: nowTimeFormatted()));
     state = state.copyWith(
       chat: {...state.chat, personId: currentMsgs},
-      isTyping: true,
+      isTyping: false,
     );
     if (_backendOnline) {
-      unawaited(_api.sendMessage(personId, clean).catchError((_) => <String, dynamic>{}));
-    }
-
-    String reply = _fallbackReplies[currentMsgs.length % _fallbackReplies.length];
-    for (final rule in _replyRules) {
-      if (rule.key.hasMatch(clean)) {
-        reply = rule.value;
-        break;
-      }
-    }
-
-    final delayMs = 1400 + _rng.nextInt(1200);
-    Future.delayed(Duration(milliseconds: delayMs), () {
-      if (_disposed) return;
-      final msgs = [...(state.chat[personId] ?? <ChatMessage>[])];
-      msgs.add(ChatMessage(f: 'them', x: reply, t: nowTimeFormatted()));
-      final isElsewhere = state.activeChatPersonId != personId;
-      state = state.copyWith(
-        isTyping: false,
-        chat: {...state.chat, personId: msgs},
-        unread: isElsewhere ? {...state.unread, personId: true} : state.unread,
+      unawaited(
+        _api.sendMessage(personId, clean).catchError((_) {
+          showToast('Message could not be sent');
+          return <String, dynamic>{};
+        }),
       );
-      if (isElsewhere) {
-        final p = personById(personId);
-        if (p != null) {
-          showNotification(
-            AppNotificationData(
-              personId: personId,
-              title: p.name,
-              body: reply,
-              onTap: () => onOpenChatFromNotif?.call(personId),
-            ),
-          );
-        }
-      }
-      _save();
-    });
+    }
   }
 
   void toggleVisibleOnRadar() {
     final next = !state.visibleOnRadar;
     state = state.copyWith(visibleOnRadar: next);
     _save();
-    showToast(next ? 'You are visible on the radar' : 'You are hidden from the radar');
+    showToast(
+      next ? 'You are visible on the radar' : 'You are hidden from the radar',
+    );
     if (_backendOnline) {
-      unawaited(_api.updateMe({'visibleOnRadar': next}).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api
+            .updateMe({'visibleOnRadar': next})
+            .catchError((_) => <String, dynamic>{}),
+      );
     }
   }
 
@@ -1213,7 +1379,11 @@ class AppNotifier extends Notifier<AppState> {
     state = state.copyWith(socShowOnlyAfterCoffee: next);
     _save();
     if (_backendOnline) {
-      unawaited(_api.updateMe({'socShowOnlyAfterCoffee': next}).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api
+            .updateMe({'socShowOnlyAfterCoffee': next})
+            .catchError((_) => <String, dynamic>{}),
+      );
     }
   }
 
@@ -1222,7 +1392,9 @@ class AppNotifier extends Notifier<AppState> {
     if (clean.isEmpty) return;
     showToast('Report sent. Thank you!');
     if (_backendOnline) {
-      unawaited(_api.submitReport(clean).catchError((_) => <String, dynamic>{}));
+      unawaited(
+        _api.submitReport(clean).catchError((_) => <String, dynamic>{}),
+      );
     }
   }
 
@@ -1251,8 +1423,9 @@ class AppNotifier extends Notifier<AppState> {
   }
 
   Future<void> signOut() async {
-    _incomingTimer?.cancel();
-    _incomingTimer = null;
+    _chatPollTimer?.cancel();
+    _liveChat.disconnect();
+    clearLivePeople();
     _notifTimer?.cancel();
     _toastTimer?.cancel();
 
@@ -1273,8 +1446,9 @@ class AppNotifier extends Notifier<AppState> {
   }
 
   Future<void> resetAll() async {
-    _incomingTimer?.cancel();
-    _incomingTimer = null;
+    _chatPollTimer?.cancel();
+    _liveChat.disconnect();
+    clearLivePeople();
     try {
       await _api.signOut();
     } catch (_) {}

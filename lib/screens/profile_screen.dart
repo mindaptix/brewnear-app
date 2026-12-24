@@ -72,8 +72,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final sentKind = state.sent[p.id];
     final locked = !acc;
     final sharedCount = _liveSharedCount ??
-        kCommunities.where((c) => c.mem.contains(p.id) && state.joined[c.id] == true).length;
-    final commCount = _liveCommCount ?? kCommunities.where((c) => c.mem.contains(p.id)).length;
+        state.communities.where((c) => c.mem.contains(p.id) && state.joined[c.id] == true).length;
+    final commCount = _liveCommCount ?? state.communities.where((c) => c.mem.contains(p.id)).length;
     final sceneKey = ['sky', 'desk', 'cafe', 'stage', 'night'][p.b % 5];
 
     return Scaffold(
@@ -232,7 +232,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '${state.currentLocationName ?? kBuildings[p.b].name}, floor ${p.fl} · ${formatWalk(p.dist)}',
+                                    '${state.currentLocationName ?? buildingByIndex(p.b).name}, floor ${p.fl} · ${formatWalk(p.dist)}',
                                     style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.75)),
                                   ),
                                 ],
@@ -328,8 +328,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       const SizedBox(height: 18),
                       const Text('Experience', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                       const SizedBox(height: 6),
-                      _xpRow(p.co[0], AppColors.brand, p.role, '${p.co} · Current'),
-                      ...p.past.map((x) => _xpRow(x.company[0], AppColors.muted, x.title, x.company)),
+                      if (p.co.isNotEmpty)
+                        _xpRow(p.co[0], AppColors.brand, p.role, '${p.co} · Current'),
+                      ...p.past.where((x) => x.company.isNotEmpty)
+                          .map((x) => _xpRow(x.company[0], AppColors.muted, x.title, x.company)),
                     ],
                   ),
                 ),

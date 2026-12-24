@@ -99,7 +99,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   void _showPlusActions() {
     final p = widget.person;
-    final bName = kBuildings[p.b].name;
+    final bName = buildingByIndex(p.b).name;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,

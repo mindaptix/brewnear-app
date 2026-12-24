@@ -33,6 +33,7 @@ class Person {
   final int coffees;
   final bool open;
   final bool hasPhotoAsset;
+  final String photoUrl;
 
   const Person({
     required this.id,
@@ -51,6 +52,7 @@ class Person {
     required this.coffees,
     required this.open,
     this.hasPhotoAsset = true,
+    this.photoUrl = '',
   });
 
   String get firstName => name.split(' ').first;
@@ -77,7 +79,8 @@ class Person {
           .toList(),
       coffees: j['coffees'] as int? ?? 0,
       open: j['open'] as bool? ?? true,
-      hasPhotoAsset: j['hasPhotoAsset'] as bool? ?? true,
+      hasPhotoAsset: j['hasPhotoAsset'] as bool? ?? false,
+      photoUrl: j['photoUrl'] as String? ?? '',
     );
   }
 }
@@ -102,6 +105,17 @@ class Community {
     required this.sc,
     required this.about,
   });
+
+  factory Community.fromJson(Map<String, dynamic> j) => Community(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? '',
+    b: j['b'] as int? ?? 0,
+    when: j['when'] as String? ?? '',
+    n: j['n'] as int? ?? 0,
+    mem: (j['mem'] as List? ?? const []).map((e) => e.toString()).toList(),
+    sc: j['sc'] as String? ?? 'stage',
+    about: j['about'] as String? ?? '',
+  );
 }
 
 enum PostMediaType { image, video, scene }
@@ -144,6 +158,8 @@ class PostMedia {
 class PostItem {
   final String id;
   final String pid;
+  final String authorName;
+  final String authorRole;
   final String? t;
   final int? ts;
   final String text;
@@ -157,6 +173,8 @@ class PostItem {
   const PostItem({
     required this.id,
     required this.pid,
+    this.authorName = '',
+    this.authorRole = '',
     this.t,
     this.ts,
     required this.text,
@@ -182,6 +200,8 @@ class PostItem {
   Map<String, dynamic> toJson() => {
         'id': id,
         'pid': pid,
+        'authorName': authorName,
+        'authorRole': authorRole,
         't': t,
         'ts': ts,
         'text': text,
@@ -196,6 +216,8 @@ class PostItem {
   factory PostItem.fromJson(Map<String, dynamic> j) => PostItem(
         id: j['id'] as String,
         pid: j['pid'] as String,
+        authorName: j['authorName'] as String? ?? '',
+        authorRole: j['authorRole'] as String? ?? '',
         t: j['t'] as String?,
         ts: j['ts'] as int?,
         text: j['text'] as String? ?? '',
@@ -230,14 +252,22 @@ class ChatMessage {
 class CommentItem {
   final String x;
   final int ts;
+  final String pid;
+  final String name;
+  final String role;
 
-  const CommentItem({required this.x, required this.ts});
+  const CommentItem({required this.x, required this.ts,
+    this.pid = '', this.name = '', this.role = ''});
 
-  Map<String, dynamic> toJson() => {'x': x, 'ts': ts};
+  Map<String, dynamic> toJson() => {'x': x, 'ts': ts,
+    'pid': pid, 'name': name, 'role': role};
 
   factory CommentItem.fromJson(Map<String, dynamic> j) => CommentItem(
         x: j['x'] as String,
         ts: j['ts'] as int,
+        pid: j['pid'] as String? ?? '',
+        name: j['name'] as String? ?? '',
+        role: j['role'] as String? ?? '',
       );
 }
 
@@ -253,6 +283,7 @@ class MeetKind {
 }
 
 class UserProfile {
+  String id;
   String name;
   String role;
   String co;
@@ -265,15 +296,16 @@ class UserProfile {
   String facebook;
 
   UserProfile({
-    this.name = 'Kartik Setia',
-    this.role = 'Founder',
-    this.co = 'Mindaptix',
+    this.id = '',
+    this.name = '',
+    this.role = '',
+    this.co = '',
     this.bio = '',
     this.photoPath = '',
     this.buildingIndex = 0,
-    this.linkedin = 'kartiksetia',
-    this.instagram = 'androidwithkartik',
-    this.youtube = '@AndroidWithKartik',
+    this.linkedin = '',
+    this.instagram = '',
+    this.youtube = '',
     this.facebook = '',
   });
 
@@ -298,6 +330,7 @@ class UserProfile {
     String? facebook,
   }) =>
       UserProfile(
+        id: id,
         name: name ?? this.name,
         role: role ?? this.role,
         co: co ?? this.co,
@@ -311,6 +344,7 @@ class UserProfile {
       );
 
   Map<String, dynamic> toJson() => {
+        'id': id,
         'name': name,
         'role': role,
         'co': co,
@@ -324,15 +358,16 @@ class UserProfile {
       };
 
   factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
-        name: j['name'] as String? ?? 'Kartik Setia',
-        role: j['role'] as String? ?? 'Founder',
-        co: j['co'] as String? ?? 'Mindaptix',
+        id: j['id'] as String? ?? '',
+        name: j['name'] as String? ?? '',
+        role: j['role'] as String? ?? '',
+        co: j['co'] as String? ?? '',
         bio: j['bio'] as String? ?? '',
         photoPath: j['photoPath'] as String? ?? '',
         buildingIndex: j['buildingIndex'] as int? ?? 0,
-        linkedin: j['linkedin'] as String? ?? 'kartiksetia',
-        instagram: j['instagram'] as String? ?? 'androidwithkartik',
-        youtube: j['youtube'] as String? ?? '@AndroidWithKartik',
+        linkedin: j['linkedin'] as String? ?? '',
+        instagram: j['instagram'] as String? ?? '',
+        youtube: j['youtube'] as String? ?? '',
         facebook: j['facebook'] as String? ?? '',
       );
 }
@@ -353,250 +388,18 @@ class AppNotificationData {
 
 // ─── Sample Data (exact parity with index.html) ───
 
-const List<Building> kBuildings = [
-  Building(0, 'Vista Business Tower', 0),
-  Building(1, 'Skyline Plaza', 140),
-  Building(2, 'Orion Business Park', 320),
-  Building(3, 'Cyber Hub Block C', 520),
-  Building(4, 'Galaxy Park Tower B', 780),
-];
+List<Building> kBuildings = [];
 
-const List<Person> kPeople = [
-  Person(
-    id: 'p0',
-    name: 'Riya Malhotra',
-    role: 'Product Manager',
-    co: 'Finlo Payments',
-    b: 0,
-    fl: 12,
-    dist: 40,
-    ang: 300,
-    look: [0, 'long', 1, 0, 0],
-    soc: {'li': true, 'ig': true},
-    tags: ['Fintech', 'User research', 'Treks'],
-    bio: 'Building payments for small shops. Happy to talk product, research or weekend treks in the hills.',
-    past: [PastRole('Associate PM', 'Paytrail')],
-    coffees: 42,
-    open: true,
-    hasPhotoAsset: true,
-  ),
-  Person(
-    id: 'p1',
-    name: 'Arjun Mehta',
-    role: 'Co-founder and CEO',
-    co: 'Kraftly',
-    b: 1,
-    fl: 4,
-    dist: 140,
-    ang: 20,
-    look: [1, 'short', 0, 0, 2],
-    soc: {'li': true, 'ig': true, 'yt': true, 'fb': true},
-    tags: ['D2C', 'Fundraising', 'Hiring'],
-    bio: 'Bootstrapping a home decor brand from a tiny desk on the 4th floor. Swap notes on hiring and fundraising anytime.',
-    past: [PastRole('Category lead', 'ShopKart')],
-    coffees: 118,
-    open: true,
-    hasPhotoAsset: true,
-  ),
-  Person(
-    id: 'p2',
-    name: 'Sneha Iyer',
-    role: 'Senior Software Engineer',
-    co: 'CloudNest',
-    b: 1,
-    fl: 9,
-    dist: 176,
-    ang: 140,
-    look: [2, 'bun', 0, 1, 3],
-    soc: {'li': true, 'ig': true},
-    tags: ['Go', 'Kubernetes', 'Badminton'],
-    bio: 'Backend and Kubernetes by day, badminton after 7. Always looking for a doubles partner.',
-    past: [PastRole('SDE 2', 'ByteForge')],
-    coffees: 36,
-    open: false,
-    hasPhotoAsset: true,
-  ),
-  Person(
-    id: 'p3',
-    name: 'Kabir Singh',
-    role: 'Regional Sales Head',
-    co: 'Brightline Insurance',
-    b: 2,
-    fl: 7,
-    dist: 340,
-    ang: 215,
-    look: [3, 'short', 3, 0, 5],
-    soc: {'li': true, 'fb': true},
-    tags: ['B2B sales', 'Leadership', 'Chai'],
-    bio: 'B2B sales across North India. Always up for cutting chai and a good story.',
-    past: [PastRole('Sales manager', 'SecureLife')],
-    coffees: 77,
-    open: true,
-    hasPhotoAsset: true,
-  ),
-  Person(
-    id: 'p4',
-    name: 'Ananya Rao',
-    role: 'UX Designer',
-    co: 'Pixelmint Studio',
-    b: 0,
-    fl: 15,
-    dist: 52,
-    ang: 190,
-    look: [4, 'long', 2, 0, 4],
-    soc: {'li': true, 'ig': true, 'yt': true},
-    tags: ['Figma', 'Design systems', 'Portfolios'],
-    bio: 'Design systems and portfolio reviews. Ask me about Figma tricks over a cold coffee after 5.',
-    past: [PastRole('Visual designer', 'Adhoc Labs')],
-    coffees: 64,
-    open: true,
-    hasPhotoAsset: true,
-  ),
-  Person(
-    id: 'p5',
-    name: 'Vikram Bansal',
-    role: 'Finance Controller',
-    co: 'Northstar Logistics',
-    b: 3,
-    fl: 3,
-    dist: 560,
-    ang: 95,
-    look: [1, 'side', 4, 1, 5],
-    soc: {'li': true},
-    tags: ['FP&A', 'Taxation', 'Startups'],
-    bio: 'CA by training. Can help with your first budget model or investor deck numbers.',
-    past: [PastRole('Senior associate', 'KPM & Co')],
-    coffees: 29,
-    open: false,
-    hasPhotoAsset: false, // Drawn portrait in index.html
-  ),
-  Person(
-    id: 'p6',
-    name: 'Meera Kapoor',
-    role: 'HR Business Partner',
-    co: 'Talentra',
-    b: 2,
-    fl: 11,
-    dist: 330,
-    ang: 250,
-    look: [0, 'bun', 4, 0, 1],
-    soc: {'li': true, 'ig': true},
-    tags: ['Hiring', 'Careers', 'Referrals'],
-    bio: 'Hiring and career chats. Open to referring good people in the neighbourhood.',
-    past: [PastRole('Talent lead', 'Workwise')],
-    coffees: 91,
-    open: true,
-    hasPhotoAsset: true,
-  ),
-  Person(
-    id: 'p7',
-    name: 'Rohan Das',
-    role: 'Founder',
-    co: 'Stackpe',
-    b: 4,
-    fl: 6,
-    dist: 790,
-    ang: 330,
-    look: [2, 'side', 1, 0, 6],
-    soc: {'li': true, 'ig': true, 'yt': true},
-    tags: ['AI products', 'GTM', 'Co-founder search'],
-    bio: 'Building AI tools for small businesses. Looking for a technical co-founder.',
-    past: [PastRole('Product lead', 'Zestly')],
-    coffees: 55,
-    open: true,
-    hasPhotoAsset: true,
-  ),
-];
+void setBuildings(Iterable<Building> buildings) {
+  kBuildings = List<Building>.unmodifiable(buildings);
+}
 
-const List<Community> kCommunities = [
-  Community(
-    id: 'c0',
-    name: 'Vista Tower Founders Circle',
-    b: 0,
-    when: '1st Friday, 9 AM · Ground floor café',
-    n: 48,
-    mem: ['p1', 'p7', 'p0', 'p4'],
-    sc: 'stage',
-    about: 'Breakfast for founders in Vista Business Tower and the towers around it. No pitches, just honest notes.',
-  ),
-  Community(
-    id: 'c1',
-    name: 'Product and Design Folks',
-    b: 0,
-    when: 'Alt. Wednesdays, 6 PM',
-    n: 96,
-    mem: ['p4', 'p0', 'p2'],
-    sc: 'desk',
-    about: 'Portfolio reviews, product teardowns and design crits over coffee.',
-  ),
-  Community(
-    id: 'c2',
-    name: 'Lunch Walkers',
-    b: 1,
-    when: 'Weekdays, 1:45 PM · Skyline Plaza gate',
-    n: 64,
-    mem: ['p2', 'p3', 'p6', 'p0'],
-    sc: 'sky',
-    about: 'A 15 minute walk after lunch. Good for your steps and your network.',
-  ),
-  Community(
-    id: 'c3',
-    name: 'Cyber Hub Tech Talks',
-    b: 3,
-    when: 'Thursdays, 7 PM · Block C atrium',
-    n: 212,
-    mem: ['p2', 'p5', 'p7'],
-    sc: 'stage',
-    about: 'Lightning talks by engineers from the block. Pizza is on whoever presents.',
-  ),
-];
-
-const List<PostItem> kSamplePosts = [
-  PostItem(
-    id: 'f0',
-    pid: 'p1',
-    t: '35m',
-    text: 'We just crossed 10,000 orders at Kraftly! Started from a tiny desk on the 4th floor of Skyline Plaza. Thank you to everyone in the building who tested our first samples.',
-    sc: 'cake',
-    media: [
-      PostMedia(type: PostMediaType.scene, scene: 'cake'),
-      PostMedia(type: PostMediaType.image, assetPath: 'assets/photos/p1.jpg'),
-      PostMedia(type: PostMediaType.video, scene: 'desk', durationLabel: '0:18'),
-    ],
-    likes: 184,
-    cm: 22,
-  ),
-  PostItem(
-    id: 'f1',
-    pid: 'p2',
-    t: '2h',
-    text: 'Gave my first talk on scaling Kubernetes at Cyber Hub Tech Talks last night. Slides are on my LinkedIn.',
-    sc: 'stage',
-    media: [
-      PostMedia(type: PostMediaType.scene, scene: 'stage'),
-      PostMedia(type: PostMediaType.video, scene: 'stage', durationLabel: '0:42'),
-      PostMedia(type: PostMediaType.image, assetPath: 'assets/photos/p2.jpg'),
-    ],
-    likes: 96,
-    cm: 9,
-    comm: 'c3',
-  ),
-  PostItem(
-    id: 'f2',
-    pid: 'p4',
-    t: '4h',
-    text: 'Workspace for today. Redesigning onboarding for a fintech app, and the window seat is helping.',
-    sc: 'desk',
-    media: [
-      PostMedia(type: PostMediaType.scene, scene: 'desk'),
-      PostMedia(type: PostMediaType.image, assetPath: 'assets/photos/p4.jpg'),
-      PostMedia(type: PostMediaType.video, scene: 'cafe', durationLabel: '0:15'),
-    ],
-    likes: 71,
-    cm: 5,
-    comm: 'c1',
-  ),
-];
+Building buildingByIndex(int index) {
+  for (final building in kBuildings) {
+    if (building.index == index) return building;
+  }
+  return Building(index, 'Nearby', 0);
+}
 
 const List<MeetKind> kMeetKinds = [
   MeetKind('coffee', 'Coffee', '15 min, nearby café', AppColors.coffee, AppColors.coffeeBg, Icons.coffee_rounded),
@@ -616,12 +419,15 @@ MeetKind kindById(String id) {
   return kMeetKinds.firstWhere((k) => k.id == id, orElse: () => kMeetKinds.first);
 }
 
-Person? personById(String id) {
-  for (final p in kPeople) {
-    if (p.id == id) return p;
-  }
-  return null;
+final Map<String, Person> _livePeople = {};
+
+void setLivePeople(Iterable<Person> people) {
+  _livePeople.addEntries(people.map((p) => MapEntry(p.id, p)));
 }
+
+void clearLivePeople() => _livePeople.clear();
+
+Person? personById(String id) => _livePeople[id];
 
 String formatDist(int d) => d < 1000 ? '$d m' : '${(d / 1000).toStringAsFixed(1)} km';
 

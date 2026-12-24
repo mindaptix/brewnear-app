@@ -32,11 +32,7 @@ class RequestsScreen extends ConsumerWidget {
         .where((id) => personById(id) != null)
         .toList();
 
-    final notes = <String, List<String>>{
-      'p3': ['chai', 'Today 4:30 PM', 'Saw we are neighbours. Chai at the tapri downstairs?'],
-      'p6': ['coffee', 'Tomorrow 11 AM', 'Hi Kartik, hiring for two roles at Talentra and would love your take.'],
-      ...state.inNotes,
-    };
+    final notes = state.inNotes;
 
     return Column(
       children: [
@@ -117,7 +113,7 @@ class RequestsScreen extends ConsumerWidget {
                   final plan = state.plans[id] ?? ['coffee', 'Today 6:00 PM'];
                   final k = kindById(plan.isNotEmpty ? plan[0] : 'coffee');
                   final slot = plan.length > 1 ? plan[1] : 'Today 6:00 PM';
-                  final place = k.id == 'chai' ? 'Tapri outside ${kBuildings[p.b].name}' : 'Ground floor café';
+                  final place = state.planPlaces[id] ?? '';
                   return AppCard(
                     margin: const EdgeInsets.fromLTRB(20, 0, 20, 10),
                     padding: const EdgeInsets.all(14),

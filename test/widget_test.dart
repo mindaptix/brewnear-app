@@ -6,7 +6,10 @@ import 'package:brewnear/main.dart';
 import 'package:brewnear/models/models.dart';
 import 'package:brewnear/screens/post_detail_screen.dart';
 import 'package:brewnear/screens/profile_screen.dart';
+import 'package:brewnear/screens/setup_screen.dart';
+import 'package:brewnear/screens/sign_in_screen.dart';
 import 'package:brewnear/sheets/ask_sheet.dart';
+import 'package:brewnear/sheets/notification_sheet.dart';
 import 'package:brewnear/state/app_state.dart';
 import 'package:brewnear/widgets/common_widgets.dart';
 
@@ -17,14 +20,20 @@ void main() {
 
   testWidgets('BrewNear renders splash screen', (WidgetTester tester) async {
     await tester.pumpWidget(const ProviderScope(child: BrewNearApp()));
-    expect(find.textContaining('Coffee with the people next door'), findsOneWidget);
+    expect(
+      find.textContaining('Coffee with the people next door'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('AskSheet sends kind, slot, and note into Riverpod state', (WidgetTester tester) async {
+  testWidgets('AskSheet records the request without simulating acceptance', (
+    WidgetTester tester,
+  ) async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
-    final person = personById('p1')!;
+    final person = Person.fromJson({'id': 'p1', 'name': 'Alex'});
+    setLivePeople([person]);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -47,13 +56,20 @@ void main() {
 
     final state = container.read(appProvider);
     expect(state.sent['p1'], 'chai');
-    expect(state.outNotes['p1'], ['chai', 'Tomorrow 11 AM', 'Let us catch up on D2C!']);
-    expect(state.accepted['p1'], isTrue);
+    expect(state.outNotes['p1'], [
+      'chai',
+      'Tomorrow 11 AM',
+      'Let us catch up on D2C!',
+    ]);
+    expect(state.accepted['p1'], isNull);
   });
 
-  testWidgets('Prompts for current location when entering main app', (WidgetTester tester) async {
+  testWidgets('Prompts for current location when entering main app', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'brewnear-live-1': '{"onboarded": true}',
+      'brewnear-auth-token': 'test-token',
     });
 
     await tester.pumpWidget(const ProviderScope(child: BrewNearApp()));
@@ -78,34 +94,50 @@ void main() {
     expect(find.text('Where are you right now?'), findsNothing);
   });
 
-  testWidgets('PostDetailScreen displays Instagram-style media carousel and grid toggle', (WidgetTester tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          home: PostDetailScreen(
-            initialPost: kSamplePosts.first,
-            onOpenPerson: (_) {},
-            onAskPerson: (_) {},
-            onOpenChat: (_) {},
-            onOpenComments: (_) {},
+  testWidgets(
+    'PostDetailScreen displays Instagram-style media carousel and grid toggle',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: PostDetailScreen(
+              initialPost: const PostItem(
+                id: 'f0',
+                pid: 'p1',
+                text: 'Post',
+                likes: 184,
+                media: [
+                  PostMedia(type: PostMediaType.scene, scene: 'cake'),
+                  PostMedia(type: PostMediaType.scene, scene: 'desk'),
+                  PostMedia(type: PostMediaType.scene, scene: 'stage'),
+                ],
+              ),
+              onOpenPerson: (_) {},
+              onAskPerson: (_) {},
+              onOpenChat: (_) {},
+              onOpenComments: (_) {},
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    expect(find.text('Posts'), findsOneWidget);
-    expect(find.text('1/3'), findsOneWidget);
-    expect(find.text('184 likes'), findsOneWidget);
+      expect(find.text('Posts'), findsOneWidget);
+      expect(find.text('1/3'), findsOneWidget);
+      expect(find.text('184 likes'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.grid_view_rounded));
-    await tester.pump();
+      await tester.tap(find.byIcon(Icons.grid_view_rounded));
+      await tester.pump();
 
-    expect(find.text('Photos & Videos'), findsOneWidget);
-  });
+      expect(find.text('Photos & Videos'), findsOneWidget);
+    },
+  );
 
-  testWidgets('ProfileScreen shows shimmer skeleton then profile details', (WidgetTester tester) async {
-    final p = personById('p1')!;
+  testWidgets('ProfileScreen shows shimmer skeleton then profile details', (
+    WidgetTester tester,
+  ) async {
+    final p = Person.fromJson({'id': 'p1', 'name': 'Alex'});
+    setLivePeople([p]);
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -130,19 +162,87 @@ void main() {
     expect(find.text('About'), findsOneWidget);
   });
 
-  test('AppNotifier signOut clears stored token and routes to onboarding', () async {
-    SharedPreferences.setMockInitialValues({
-      'brewnear-auth-token': 'stale-token-123',
-      'brewnear-live-1': '{"onboarded": true}',
-    });
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
+  test(
+    'AppNotifier signOut clears stored token and routes to onboarding',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'brewnear-auth-token': 'stale-token-123',
+        'brewnear-live-1': '{"onboarded": true}',
+      });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
 
-    await container.read(appProvider.notifier).signOut();
+      await container.read(appProvider.notifier).signOut();
 
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('brewnear-auth-token'), isNull);
-    expect(prefs.getString('brewnear-live-1'), isNull);
-    expect(container.read(appProvider).route, AppRoute.onboard);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('brewnear-auth-token'), isNull);
+      expect(prefs.getString('brewnear-live-1'), isNull);
+      expect(container.read(appProvider).route, AppRoute.onboard);
+    },
+  );
+
+  testWidgets('SetupScreen requires profile and account fields', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: SetupScreen())),
+    );
+
+    expect(
+      find.textContaining('Full name', findRichText: true),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Designation', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Company', findRichText: true), findsOneWidget);
+    expect(find.textContaining('About', findRichText: true), findsOneWidget);
+    expect(find.text('Step 1 of 3'), findsNothing);
+
+    // Submitting empty form shows validation errors
+    await tester.ensureVisible(find.text('Start exploring'));
+    await tester.tap(find.text('Start exploring'));
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(find.text('Full name is required'), findsOneWidget);
+    expect(find.text('Designation is required'), findsOneWidget);
+    expect(find.text('Company is required'), findsOneWidget);
+    expect(find.text('About is required'), findsOneWidget);
+  });
+
+  testWidgets('NotificationSheet renders Zepto/Blinkit-style prompt', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: NotificationSheet())),
+    );
+
+    expect(find.text('Turn on notifications'), findsOneWidget);
+    expect(find.text('Allow Notifications'), findsOneWidget);
+    expect(find.text('Not now'), findsOneWidget);
+  });
+
+  testWidgets('Sign in validates credentials and toggles password visibility', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: SignInScreen())),
+    );
+
+    expect(find.text('Good to see you again.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Sign in').last);
+    await tester.tap(find.text('Sign in').last);
+    await tester.pump();
+    expect(find.text('Enter a valid email'), findsOneWidget);
+    expect(find.text('Enter your password'), findsWidgets);
+
+    final password = find.byType(TextFormField).last;
+    final passwordField = find.descendant(of: password, matching: find.byType(TextField));
+    expect(tester.widget<TextField>(passwordField).obscureText, isTrue);
+    await tester.ensureVisible(find.byTooltip('Show password'));
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    expect(tester.widget<TextField>(passwordField).obscureText, isFalse);
   });
 }

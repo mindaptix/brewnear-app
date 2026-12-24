@@ -1,7 +1,9 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
+
 import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/share_helper.dart';
@@ -33,10 +35,14 @@ class PostDetailScreen extends ConsumerStatefulWidget {
 class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   bool _gridMode = false;
   final Set<String> _saved = {};
+  final Set<String> _deleted = {};
 
   List<PostItem> _authorPosts(AppState state) {
     final pid = widget.initialPost.pid;
-    final list = state.allPosts.where((p) => p.pid == pid).toList();
+    final list = state.allPosts.where((p) => p.pid == pid && !_deleted.contains(p.id)).toList();
+    if (!_deleted.contains(widget.initialPost.id) && !list.any((p) => p.id == widget.initialPost.id)) {
+      list.insert(0, widget.initialPost);
+    }
     // Put tapped post first so it's immediately visible
     list.sort((a, b) {
       if (a.id == widget.initialPost.id) return -1;
@@ -50,9 +56,11 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(appProvider);
     final notifier = ref.read(appProvider.notifier);
-    final isMe = widget.initialPost.pid == 'me';
+    final isMe = widget.initialPost.pid == state.me.id;
     final person = isMe ? null : personById(widget.initialPost.pid);
-    final authorName = isMe ? state.me.name : (person?.name ?? 'Posts');
+    final authorName = isMe
+        ? state.me.name
+        : (person?.name ?? widget.initialPost.authorName);
     final posts = _authorPosts(state);
 
     // Collect all media across the author's posts for the Instagram grid view
@@ -100,13 +108,18 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                         ),
                         Text(
                           _gridMode ? 'Photos & Videos' : 'Posts',
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ],
                     ),
                   ),
                   AppIconButton(
-                    icon: _gridMode ? Icons.view_agenda_outlined : Icons.grid_view_rounded,
+                    icon: _gridMode
+                        ? Icons.view_agenda_outlined
+                        : Icons.grid_view_rounded,
                     onTap: () => setState(() => _gridMode = !_gridMode),
                   ),
                 ],
@@ -155,7 +168,17 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                               widget.onAskPerson(person);
                             }
                           },
-                          onShareTap: () => ShareHelper.sharePost(post: post, authorName: authorName),
+                          onShareTap: () => ShareHelper.sharePost(
+                            post: post,
+                            authorName: authorName,
+                          ),
+                          onDeleteTap: () async {
+                            final deleted = await notifier.deletePost(post.id);
+                            if (deleted && mounted) setState(() => _deleted.add(post.id));
+                            if (deleted && context.mounted && posts.length == 1) {
+                              Navigator.of(context).pop();
+                            }
+                          },
                         );
                       },
                     ),
@@ -196,15 +219,23 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                   top: 6,
                   right: 6,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.6),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 16),
+                    child: const Icon(
+                      Icons.play_arrow_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
                   ),
                 ),
-              if (post.resolvedMedia.length > 1 && media == post.resolvedMedia.first)
+              if (post.resolvedMedia.length > 1 &&
+                  media == post.resolvedMedia.first)
                 Positioned(
                   top: 6,
                   left: 6,
@@ -234,6 +265,7 @@ class _InstagramPostBlock extends StatefulWidget {
   final VoidCallback onOpenPerson;
   final VoidCallback onCoffeeTap;
   final VoidCallback onShareTap;
+  final VoidCallback onDeleteTap;
 
   const _InstagramPostBlock({
     required this.post,
@@ -247,6 +279,7 @@ class _InstagramPostBlock extends StatefulWidget {
     required this.onOpenPerson,
     required this.onCoffeeTap,
     required this.onShareTap,
+    required this.onDeleteTap,
   });
 
   @override
@@ -278,15 +311,19 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
   Widget build(BuildContext context) {
     final post = widget.post;
     final p = widget.person;
-    final authorName = widget.isMe ? widget.state.me.name : (p?.name ?? '');
+    final authorName = widget.isMe
+        ? widget.state.me.name
+        : (p?.name ?? post.authorName);
     final authorSub = widget.isMe
         ? widget.state.activeLocationName
-        : '${p?.role ?? ''} · ${formatDist(p?.dist ?? 0)}';
+        : '${p?.role ?? post.authorRole} · ${p == null ? '' : formatDist(p.dist)}';
     final media = post.resolvedMedia;
     final isLiked = widget.state.liked[post.id] ?? false;
     final likeCount = post.likes + (isLiked ? 1 : 0);
     final cmtCount = post.cm + (widget.state.comments[post.id]?.length ?? 0);
-    final timeText = post.ts != null ? '${formatAgo(post.ts!)} ago' : '${post.t ?? ''} ago';
+    final timeText = post.ts != null
+        ? '${formatAgo(post.ts!)} ago'
+        : '${post.t ?? ''} ago';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -298,7 +335,11 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
             children: [
               GestureDetector(
                 onTap: widget.onOpenPerson,
-                child: PersonAvatar(personId: post.pid, size: 38, me: widget.state.me),
+                child: PersonAvatar(
+                  personId: post.pid,
+                  size: 38,
+                  me: widget.state.me,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -314,7 +355,10 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
                               authorName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 4),
@@ -325,7 +369,10 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
                         authorSub,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.muted,
+                        ),
                       ),
                     ],
                   ),
@@ -335,7 +382,10 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
                 GestureDetector(
                   onTap: widget.onCoffeeTap,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.brandSoft,
                       borderRadius: BorderRadius.circular(999),
@@ -349,6 +399,43 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
                       ),
                     ),
                   ),
+                ),
+              if (widget.isMe)
+                PopupMenuButton<String>(
+                  tooltip: 'Post options',
+                  icon: const Icon(Icons.more_horiz_rounded),
+                  onSelected: (action) async {
+                    if (action == 'share') {
+                      widget.onShareTap();
+                    } else {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (dialogContext) => AlertDialog(
+                          title: const Text('Delete post?'),
+                          content: const Text(
+                            'This post will be removed for everyone.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.pop(dialogContext, false),
+                              child: const Text('Cancel'),
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.pop(dialogContext, true),
+                              child: const Text('Delete'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed == true) widget.onDeleteTap();
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'share', child: Text('Share')),
+                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
                 ),
             ],
           ),
@@ -374,7 +461,10 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
                       top: 12,
                       right: 12,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.65),
                           borderRadius: BorderRadius.circular(999),
@@ -408,7 +498,9 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
               GestureDetector(
                 onTap: widget.onToggleLike,
                 child: Icon(
-                  isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  isLiked
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
                   size: 26,
                   color: isLiked ? AppColors.pink : AppColors.ink,
                 ),
@@ -416,7 +508,11 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
               const SizedBox(width: 16),
               GestureDetector(
                 onTap: widget.onOpenComments,
-                child: const Icon(Icons.chat_bubble_outline_rounded, size: 24, color: AppColors.ink),
+                child: const Icon(
+                  Icons.chat_bubble_outline_rounded,
+                  size: 24,
+                  color: AppColors.ink,
+                ),
               ),
               const SizedBox(width: 16),
               GestureDetector(
@@ -424,7 +520,11 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
                 onTap: widget.onShareTap,
                 child: const Padding(
                   padding: EdgeInsets.all(4),
-                  child: Icon(Icons.ios_share_rounded, size: 23, color: AppColors.ink),
+                  child: Icon(
+                    Icons.ios_share_rounded,
+                    size: 23,
+                    color: AppColors.ink,
+                  ),
                 ),
               ),
               if (media.length > 1) ...[
@@ -439,7 +539,9 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
                       margin: const EdgeInsets.symmetric(horizontal: 2.5),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: active ? AppColors.brand : const Color(0xFFD5C8BA),
+                        color: active
+                            ? AppColors.brand
+                            : const Color(0xFFD5C8BA),
                       ),
                     );
                   }),
@@ -449,7 +551,9 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
               GestureDetector(
                 onTap: widget.onToggleSave,
                 child: Icon(
-                  widget.isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                  widget.isSaved
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_border_rounded,
                   size: 25,
                   color: AppColors.ink,
                 ),
@@ -466,15 +570,25 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
             children: [
               Text(
                 '$likeCount likes',
-                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               if (post.text.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 RichText(
                   text: TextSpan(
-                    style: const TextStyle(fontSize: 14, height: 1.45, color: AppColors.ink),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.45,
+                      color: AppColors.ink,
+                    ),
                     children: [
-                      TextSpan(text: '$authorName  ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      TextSpan(
+                        text: '$authorName  ',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
                       TextSpan(text: post.text),
                     ],
                   ),
@@ -484,8 +598,14 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
               GestureDetector(
                 onTap: widget.onOpenComments,
                 child: Text(
-                  cmtCount > 0 ? 'View all $cmtCount comments' : 'Add a comment…',
-                  style: const TextStyle(fontSize: 13, color: AppColors.muted, fontWeight: FontWeight.w600),
+                  cmtCount > 0
+                      ? 'View all $cmtCount comments'
+                      : 'Add a comment…',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.muted,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               const SizedBox(height: 4),
@@ -521,16 +641,19 @@ class _MediaSlideState extends State<_MediaSlide> {
     super.initState();
     final m = widget.media;
     if (m.type == PostMediaType.video && m.filePath != null) {
-      if (m.filePath!.startsWith('/uploads/') || m.filePath!.startsWith('http')) {
-        _videoCtrl = VideoPlayerController.networkUrl(
-          Uri.parse(ApiClient.resolveMediaUrl(m.filePath!)),
-        )..initialize().then((_) {
-            if (mounted) {
-              _videoCtrl?.setLooping(true);
-              _videoCtrl?.play();
-              setState(() => _playing = true);
-            }
-          });
+      if (m.filePath!.startsWith('/uploads/') ||
+          m.filePath!.startsWith('http')) {
+        _videoCtrl =
+            VideoPlayerController.networkUrl(
+                Uri.parse(ApiClient.resolveMediaUrl(m.filePath!)),
+              )
+              ..initialize().then((_) {
+                if (mounted) {
+                  _videoCtrl?.setLooping(true);
+                  _videoCtrl?.play();
+                  setState(() => _playing = true);
+                }
+              });
       } else if (File(m.filePath!).existsSync()) {
         _videoCtrl = VideoPlayerController.file(File(m.filePath!))
           ..initialize().then((_) {
@@ -602,7 +725,11 @@ class _MediaSlideState extends State<_MediaSlide> {
                     color: Colors.black.withValues(alpha: 0.55),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 36),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 36,
+                  ),
                 ),
               ),
             Positioned(
@@ -617,11 +744,19 @@ class _MediaSlideState extends State<_MediaSlide> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.videocam_rounded, color: Colors.white, size: 14),
+                    const Icon(
+                      Icons.videocam_rounded,
+                      color: Colors.white,
+                      size: 14,
+                    ),
                     const SizedBox(width: 4),
                     Text(
                       m.durationLabel ?? (_playing ? 'Playing' : 'Video'),
-                      style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ],
                 ),
@@ -664,14 +799,19 @@ class _MediaThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (media.filePath != null) {
-      if (media.filePath!.startsWith('/uploads/') || media.filePath!.startsWith('http')) {
+      if (media.filePath!.startsWith('/uploads/') ||
+          media.filePath!.startsWith('http')) {
         return Image.network(
           ApiClient.resolveMediaUrl(media.filePath!),
           fit: BoxFit.cover,
           loadingBuilder: (_, child, progress) {
             if (progress == null) return child;
             return const ShimmerScope(
-              child: ShimmerBox(width: double.infinity, height: double.infinity, borderRadius: 0),
+              child: ShimmerBox(
+                width: double.infinity,
+                height: double.infinity,
+                borderRadius: 0,
+              ),
             );
           },
         );

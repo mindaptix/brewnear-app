@@ -73,7 +73,7 @@ class MeScreen extends ConsumerWidget {
                           ),
                           const SizedBox(width: 7),
                           Text(
-                            state.currentLocationName ?? '${kBuildings[me.buildingIndex].name}, floor 8',
+                            state.currentLocationName ?? '${buildingByIndex(me.buildingIndex).name}, floor 8',
                             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
                           ),
                         ],

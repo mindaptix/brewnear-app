@@ -16,11 +16,13 @@ import 'screens/post_detail_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/requests_screen.dart';
 import 'screens/setup_screen.dart';
+import 'screens/sign_in_screen.dart';
 import 'screens/splash_screen.dart';
 import 'sheets/ask_sheet.dart';
 import 'sheets/comments_sheet.dart';
 import 'sheets/composer_sheet.dart';
 import 'sheets/location_sheet.dart';
+import 'sheets/notification_sheet.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'widgets/common_widgets.dart';
@@ -214,6 +216,18 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
     });
   }
 
+  Future<void> _openNotificationThenLocation() async {
+    final ctx = _navKey.currentContext;
+    if (ctx == null) return;
+    await showModalBottomSheet<bool>(
+      context: ctx,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const NotificationSheet(),
+    );
+    if (mounted) _openLocationPrompt();
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(appProvider);
@@ -223,9 +237,15 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
       if (next.route == AppRoute.main &&
           !next.showHomeSkeleton &&
           !next.locationPromptedThisSession) {
+        final justSignedUp = prev != null && !prev.onboarded && next.onboarded;
         notifier.markLocationPrompted();
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _openLocationPrompt();
+          if (!mounted) return;
+          if (justSignedUp) {
+            _openNotificationThenLocation();
+          } else {
+            _openLocationPrompt();
+          }
         });
       }
     });
@@ -239,6 +259,7 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
         AppRoute.splash => const SplashScreen(),
         AppRoute.onboard => const OnboardingScreen(),
         AppRoute.setup => const SetupScreen(),
+        AppRoute.signIn => const SignInScreen(),
         AppRoute.main => _MainShell(
             onOpenPerson: _openPerson,
             onAskPerson: _openAskSheet,

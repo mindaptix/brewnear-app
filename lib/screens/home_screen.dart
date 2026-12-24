@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/share_helper.dart';
@@ -43,7 +45,8 @@ class HomeScreen extends ConsumerWidget {
       return _buildSkeleton();
     }
 
-    final near = [...kPeople]..sort((a, b) => a.dist.compareTo(b.dist));
+    final near = [...state.nearbyPeople]
+      ..sort((a, b) => a.dist.compareTo(b.dist));
     final openNow = near.where((p) => p.open).take(4).toList();
     final posts = state.allPosts;
 
@@ -66,7 +69,10 @@ class HomeScreen extends ConsumerWidget {
                     children: [
                       Text(
                         greetingText(),
-                        style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.muted,
+                        ),
                       ),
                       Text(
                         state.me.name,
@@ -79,7 +85,10 @@ class HomeScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-                AppIconButton(icon: Icons.people_outline_rounded, onTap: onOpenCommunities),
+                AppIconButton(
+                  icon: Icons.people_outline_rounded,
+                  onTap: onOpenCommunities,
+                ),
                 const SizedBox(width: 10),
                 AppIconButton(
                   icon: Icons.notifications_none_rounded,
@@ -113,7 +122,10 @@ class HomeScreen extends ConsumerWidget {
                         color: AppColors.ok,
                         shape: BoxShape.circle,
                         boxShadow: [
-                          BoxShadow(color: AppColors.ok.withValues(alpha: 0.25), spreadRadius: 3),
+                          BoxShadow(
+                            color: AppColors.ok.withValues(alpha: 0.25),
+                            spreadRadius: 3,
+                          ),
                         ],
                       ),
                     ),
@@ -123,11 +135,18 @@ class HomeScreen extends ConsumerWidget {
                         '${state.activeLocationName} · ${state.nearbyPeople.length} people nearby',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 4),
-                    const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: AppColors.muted),
+                    const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 16,
+                      color: AppColors.muted,
+                    ),
                   ],
                 ),
               ),
@@ -155,7 +174,11 @@ class HomeScreen extends ConsumerWidget {
                           decoration: const BoxDecoration(
                             shape: BoxShape.circle,
                             gradient: SweepGradient(
-                              colors: [AppColors.brand, Color(0xFFF4B27A), AppColors.brand],
+                              colors: [
+                                AppColors.brand,
+                                Color(0xFFF4B27A),
+                                AppColors.brand,
+                              ],
                             ),
                           ),
                           child: Container(
@@ -164,7 +187,11 @@ class HomeScreen extends ConsumerWidget {
                               color: AppColors.canvas,
                               shape: BoxShape.circle,
                             ),
-                            child: PersonAvatar(personId: p.id, size: 52, me: state.me),
+                            child: PersonAvatar(
+                              personId: p.id,
+                              size: 52,
+                              me: state.me,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -172,11 +199,18 @@ class HomeScreen extends ConsumerWidget {
                           p.firstName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         Text(
                           formatDist(p.dist),
-                          style: const TextStyle(fontSize: 11, color: AppColors.muted, fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.muted,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ],
                     ),
@@ -193,23 +227,43 @@ class HomeScreen extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
               scrollDirection: Axis.horizontal,
               children: [
-                _catBtn('All', Icons.people_outline_rounded, AppColors.brand, () {
-                  notifier.setRoleFilter('All');
-                  notifier.setTab(1);
-                }),
+                _catBtn(
+                  'All',
+                  Icons.people_outline_rounded,
+                  AppColors.brand,
+                  () {
+                    notifier.setRoleFilter('All');
+                    notifier.setTab(1);
+                  },
+                ),
                 _catBtn('Open now', Icons.coffee_rounded, AppColors.amber, () {
                   notifier.setRoleFilter('Open now');
                   notifier.setTab(1);
                 }),
-                _catBtn('Founders', Icons.auto_awesome_rounded, AppColors.violet, () {
-                  notifier.setRoleFilter('Founders');
-                  notifier.setTab(1);
-                }),
-                _catBtn('Same tower', Icons.apartment_rounded, AppColors.green, () {
-                  notifier.setRoleFilter('All');
-                  notifier.setTab(1);
-                }),
-                _catBtn('Groups', Icons.groups_outlined, AppColors.red, onOpenCommunities),
+                _catBtn(
+                  'Founders',
+                  Icons.auto_awesome_rounded,
+                  AppColors.violet,
+                  () {
+                    notifier.setRoleFilter('Founders');
+                    notifier.setTab(1);
+                  },
+                ),
+                _catBtn(
+                  'Same tower',
+                  Icons.apartment_rounded,
+                  AppColors.green,
+                  () {
+                    notifier.setRoleFilter('All');
+                    notifier.setTab(1);
+                  },
+                ),
+                _catBtn(
+                  'Groups',
+                  Icons.groups_outlined,
+                  AppColors.red,
+                  onOpenCommunities,
+                ),
               ],
             ),
           ),
@@ -220,12 +274,19 @@ class HomeScreen extends ConsumerWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Open for coffee now', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const Text(
+                  'Open for coffee now',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
                 GestureDetector(
                   onTap: () => notifier.setTab(1),
                   child: const Text(
                     'See map',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.brandDeep),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.brandDeep,
+                    ),
                   ),
                 ),
               ],
@@ -241,7 +302,6 @@ class HomeScreen extends ConsumerWidget {
               separatorBuilder: (_, _) => const SizedBox(width: 12),
               itemBuilder: (_, i) {
                 final p = openNow[i];
-                final freeTill = ['6 PM', '5:30 PM', '7 PM', '6:30 PM'][i % 4];
                 return GestureDetector(
                   onTap: () => onOpenPerson(p),
                   child: Container(
@@ -262,41 +322,20 @@ class HomeScreen extends ConsumerWidget {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          if (p.hasPhotoAsset)
-                            Image.asset('assets/photos/${p.id}.jpg', fit: BoxFit.cover)
+                          if (p.photoUrl.isNotEmpty)
+                            Image.network(
+                              ApiClient.resolveMediaUrl(p.photoUrl),
+                              fit: BoxFit.cover,
+                            )
+                          else if (p.hasPhotoAsset)
+                            Image.asset(
+                              'assets/photos/${p.id}.jpg',
+                              fit: BoxFit.cover,
+                            )
                           else
-                            SceneIllustration(kind: ['night', 'sky', 'cafe', 'desk'][i % 4]),
-                          // Free till tag
-                          Positioned(
-                            top: 12,
-                            left: 12,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.88),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 7,
-                                    height: 7,
-                                    decoration: const BoxDecoration(color: AppColors.ok, shape: BoxShape.circle),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Free till $freeTill',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.ink,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            SceneIllustration(
+                              kind: ['night', 'sky', 'cafe', 'desk'][i % 4],
                             ),
-                          ),
                           // Coffee ask button
                           Positioned(
                             top: 10,
@@ -306,8 +345,15 @@ class HomeScreen extends ConsumerWidget {
                               child: Container(
                                 width: 40,
                                 height: 40,
-                                decoration: const BoxDecoration(color: AppColors.brand, shape: BoxShape.circle),
-                                child: const Icon(Icons.coffee_rounded, color: Colors.white, size: 19),
+                                decoration: const BoxDecoration(
+                                  color: AppColors.brand,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.coffee_rounded,
+                                  color: Colors.white,
+                                  size: 19,
+                                ),
                               ),
                             ),
                           ),
@@ -319,16 +365,24 @@ class HomeScreen extends ConsumerWidget {
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(18),
                               child: BackdropFilter(
-                                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                                filter: ImageFilter.blur(
+                                  sigmaX: 12,
+                                  sigmaY: 12,
+                                ),
                                 child: Container(
                                   padding: const EdgeInsets.all(12),
                                   decoration: BoxDecoration(
                                     color: Colors.white.withValues(alpha: 0.22),
                                     borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                    ),
                                   ),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Row(
                                         children: [
@@ -352,11 +406,16 @@ class HomeScreen extends ConsumerWidget {
                                         '${p.role}, ${p.co}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(color: Colors.white.withValues(alpha: 0.88), fontSize: 12.5),
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.88,
+                                          ),
+                                          fontSize: 12.5,
+                                        ),
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        '${formatDist(p.dist)} · ${state.currentLocationName ?? kBuildings[p.b].name}',
+                                        '${formatDist(p.dist)} · ${state.currentLocationName ?? buildingByIndex(p.b).name}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
@@ -404,7 +463,11 @@ class HomeScreen extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: AppColors.line),
                     ),
-                    child: const Icon(Icons.image_outlined, size: 19, color: AppColors.ink),
+                    child: const Icon(
+                      Icons.image_outlined,
+                      size: 19,
+                      color: AppColors.ink,
+                    ),
                   ),
                 ],
               ),
@@ -412,7 +475,12 @@ class HomeScreen extends ConsumerWidget {
           ),
 
           // Feed posts
-          ...posts.map((post) => _buildPostCard(post, state, notifier)),
+          if (posts.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: Text('No posts nearby yet.')),
+            ),
+          ...posts.map((post) => _buildPostCard(context, post, state, notifier)),
         ],
       ),
     );
@@ -447,7 +515,11 @@ class HomeScreen extends ConsumerWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.ink2),
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink2,
+              ),
             ),
           ],
         ),
@@ -455,16 +527,18 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildPostCard(PostItem f, AppState state, AppNotifier notifier) {
-    final isMe = f.pid == 'me';
+  Widget _buildPostCard(BuildContext context, PostItem f, AppState state, AppNotifier notifier) {
+    final isMe = f.pid == state.me.id;
     final p = isMe ? null : personById(f.pid);
-    final authorName = isMe ? state.me.name : (p?.name ?? '');
-    final authorRole = isMe ? state.me.role : (p?.role ?? '');
-    final distText = isMe ? 'You' : formatDist(p?.dist ?? 0);
+    final authorName = isMe ? state.me.name : (p?.name ?? f.authorName);
+    final authorRole = isMe ? state.me.role : (p?.role ?? f.authorRole);
+    final distText = isMe ? 'You' : (p == null ? '' : formatDist(p.dist));
     final timeText = f.ts != null ? formatAgo(f.ts!) : (f.t ?? '');
     final isLiked = state.liked[f.id] ?? false;
     final cmtCount = f.cm + (state.comments[f.id]?.length ?? 0);
-    final comm = f.comm != null ? kCommunities.where((c) => c.id == f.comm).firstOrNull : null;
+    final comm = f.comm != null
+        ? state.communities.where((c) => c.id == f.comm).firstOrNull
+        : null;
 
     return AppCard(
       margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
@@ -497,7 +571,10 @@ class HomeScreen extends ConsumerWidget {
                               authorName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 4),
@@ -506,12 +583,18 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       RichText(
                         text: TextSpan(
-                          style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.muted,
+                          ),
                           children: [
                             TextSpan(text: '$authorRole · '),
                             TextSpan(
                               text: distText,
-                              style: const TextStyle(color: AppColors.brandDeep, fontWeight: FontWeight.w800),
+                              style: const TextStyle(
+                                color: AppColors.brandDeep,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                             TextSpan(text: ' · $timeText'),
                           ],
@@ -524,7 +607,10 @@ class HomeScreen extends ConsumerWidget {
                   GestureDetector(
                     onTap: () => onOpenCommunity(comm),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.brandSoft,
                         borderRadius: BorderRadius.circular(999),
@@ -539,6 +625,43 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
+                if (isMe)
+                  PopupMenuButton<String>(
+                    tooltip: 'Post options',
+                    icon: const Icon(Icons.more_horiz_rounded),
+                    onSelected: (action) async {
+                      if (action == 'share') {
+                        ShareHelper.sharePost(post: f, authorName: authorName);
+                      } else if (action == 'delete') {
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (dialogContext) => AlertDialog(
+                            title: const Text('Delete post?'),
+                            content: const Text(
+                              'This post will be removed for everyone.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, false),
+                                child: const Text('Cancel'),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, true),
+                                child: const Text('Delete'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed == true) await notifier.deletePost(f.id);
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'share', child: Text('Share')),
+                      PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -551,65 +674,13 @@ class HomeScreen extends ConsumerWidget {
                 if (f.text.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                    child: Text(f.text, style: const TextStyle(fontSize: 14.5, height: 1.5)),
-                  ),
-                if (f.imgPath != null &&
-                    (f.imgPath!.startsWith('/uploads/') || f.imgPath!.startsWith('http')))
-                  AspectRatio(
-                    aspectRatio: 4 / 3,
-                    child: Image.network(
-                      ApiClient.resolveMediaUrl(f.imgPath!),
-                      fit: BoxFit.cover,
-                      loadingBuilder: (_, child, progress) {
-                        if (progress == null) return child;
-                        return const ShimmerScope(
-                          child: ShimmerBox(width: double.infinity, height: 240, borderRadius: 0),
-                        );
-                      },
-                    ),
-                  )
-                else if (f.imgPath != null && File(f.imgPath!).existsSync())
-                  AspectRatio(
-                    aspectRatio: 4 / 3,
-                    child: Image.file(File(f.imgPath!), fit: BoxFit.cover),
-                  )
-                else if (f.sc != null || f.resolvedMedia.isNotEmpty)
-                  AspectRatio(
-                    aspectRatio: 4 / 3,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        SceneIllustration(kind: f.sc ?? f.resolvedMedia.first.scene ?? 'desk'),
-                        if (f.resolvedMedia.length > 1)
-                          Positioned(
-                            top: 10,
-                            right: 10,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.6),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.collections_rounded, color: Colors.white, size: 13),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${f.resolvedMedia.length}',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
+                    child: Text(
+                      f.text,
+                      style: const TextStyle(fontSize: 14.5, height: 1.5),
                     ),
                   ),
+                if (f.resolvedMedia.isNotEmpty)
+                  _FeedMediaCarousel(media: f.resolvedMedia),
               ],
             ),
           ),
@@ -619,7 +690,9 @@ class HomeScreen extends ConsumerWidget {
               children: [
                 Expanded(
                   child: _postAction(
-                    icon: isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                    icon: isLiked
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
                     label: '${f.likes + (isLiked ? 1 : 0)}',
                     color: isLiked ? AppColors.pink : AppColors.ink2,
                     onTap: () => notifier.toggleLike(f.id),
@@ -639,7 +712,10 @@ class HomeScreen extends ConsumerWidget {
                           icon: Icons.ios_share_rounded,
                           label: 'Share',
                           color: AppColors.ink2,
-                          onTap: () => ShareHelper.sharePost(post: f, authorName: authorName),
+                          onTap: () => ShareHelper.sharePost(
+                            post: f,
+                            authorName: authorName,
+                          ),
                         )
                       : _postAction(
                           icon: Icons.coffee_rounded,
@@ -680,7 +756,14 @@ class HomeScreen extends ConsumerWidget {
           children: [
             Icon(icon, size: 19, color: color),
             const SizedBox(width: 6),
-            Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color)),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
           ],
         ),
       ),
@@ -750,11 +833,101 @@ class HomeScreen extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 18),
-          const ShimmerBox(width: double.infinity, height: 58, borderRadius: 20),
+          const ShimmerBox(
+            width: double.infinity,
+            height: 58,
+            borderRadius: 20,
+          ),
           const SizedBox(height: 14),
-          const ShimmerBox(width: double.infinity, height: 200, borderRadius: 22),
+          const ShimmerBox(
+            width: double.infinity,
+            height: 200,
+            borderRadius: 22,
+          ),
         ],
       ),
     );
   }
+}
+
+class _FeedMediaCarousel extends StatefulWidget {
+  final List<PostMedia> media;
+  const _FeedMediaCarousel({required this.media});
+
+  @override
+  State<_FeedMediaCarousel> createState() => _FeedMediaCarouselState();
+}
+
+class _FeedMediaCarouselState extends State<_FeedMediaCarousel> {
+  int page = 0;
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: 1,
+    child: Stack(
+      children: [
+        PageView.builder(
+          itemCount: widget.media.length,
+          onPageChanged: (index) => setState(() => page = index),
+          itemBuilder: (context, index) {
+            final media = widget.media[index];
+            final path = media.filePath;
+            if (media.assetPath != null && media.assetPath!.isNotEmpty) {
+              return Image.asset(media.assetPath!, fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Center(child: Icon(Icons.broken_image_outlined)));
+            }
+            if (media.type == PostMediaType.scene || path == null) {
+              return SceneIllustration(kind: media.scene ?? 'desk');
+            }
+            if (media.type == PostMediaType.video) {
+              return const ColoredBox(
+                color: Colors.black87,
+                child: Center(
+                  child: Icon(
+                    Icons.play_circle_outline,
+                    color: Colors.white,
+                    size: 52,
+                  ),
+                ),
+              );
+            }
+            final url = ApiClient.resolveMediaUrl(path);
+            if (url.startsWith('http')) {
+              return Image.network(
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) =>
+                    const Center(child: Icon(Icons.broken_image_outlined)),
+              );
+            }
+            return Image.file(
+              File(path),
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) =>
+                  const Center(child: Icon(Icons.broken_image_outlined)),
+            );
+          },
+        ),
+        if (widget.media.length > 1)
+          Positioned(
+            right: 12,
+            top: 12,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: Colors.black54,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                '${page + 1}/${widget.media.length}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }

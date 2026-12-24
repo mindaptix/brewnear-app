@@ -64,7 +64,7 @@ void main() {
     expect(state.accepted['p1'], isNull);
   });
 
-  testWidgets('Prompts for current location when entering main app', (
+  testWidgets('Opens location picker from the home header', (
     WidgetTester tester,
   ) async {
     SharedPreferences.setMockInitialValues({
@@ -74,14 +74,19 @@ void main() {
 
     await tester.pumpWidget(const ProviderScope(child: BrewNearApp()));
     await tester.pump();
-    // Let splash timer + home skeleton + bottom sheet slide-up finish
+    // Let splash timer and home skeleton finish.
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 800));
     for (int i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    expect(find.text('Where are you right now?'), findsOneWidget);
+    expect(find.text('Choose your location'), findsNothing);
+    expect(find.text('YOUR LOCATION'), findsOneWidget);
+    await tester.tap(find.text('YOUR LOCATION'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Choose your location'), findsOneWidget);
     expect(find.text('Use current location'), findsOneWidget);
 
     // Closing the sheet dismisses the prompt
@@ -91,7 +96,7 @@ void main() {
     }
     await tester.pump(const Duration(seconds: 20));
 
-    expect(find.text('Where are you right now?'), findsNothing);
+    expect(find.text('Choose your location'), findsNothing);
   });
 
   testWidgets(
@@ -238,7 +243,10 @@ void main() {
     expect(find.text('Enter your password'), findsWidgets);
 
     final password = find.byType(TextFormField).last;
-    final passwordField = find.descendant(of: password, matching: find.byType(TextField));
+    final passwordField = find.descendant(
+      of: password,
+      matching: find.byType(TextField),
+    );
     expect(tester.widget<TextField>(passwordField).obscureText, isTrue);
     await tester.ensureVisible(find.byTooltip('Show password'));
     await tester.tap(find.byTooltip('Show password'));

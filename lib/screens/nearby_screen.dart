@@ -113,7 +113,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen>
                       ),
                     ),
                     Text(
-                      'Within ${state.nearbyRadiusMeters < 1000 ? '${state.nearbyRadiusMeters} m' : '${state.nearbyRadiusMeters / 1000} km'} of ${state.activeLocationName}',
+                      'Within ${state.nearbyRadiusMeters} m of ${state.activeLocationName}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -126,18 +126,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen>
               ),
               AppIconButton(
                 icon: Icons.radar_rounded,
-                onTap: () => notifier.scanNearby(),
-              ),
-              PopupMenuButton<int>(
-                tooltip: 'Search radius',
-                icon: const Icon(Icons.tune_rounded),
-                onSelected: notifier.setNearbyRadius,
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 500, child: Text('500 m')),
-                  PopupMenuItem(value: 1000, child: Text('1 km')),
-                  PopupMenuItem(value: 1500, child: Text('1.5 km')),
-                  PopupMenuItem(value: 3000, child: Text('3 km')),
-                ],
+                onTap: notifier.increaseNearbyRadius,
               ),
               if (state.roleFilter != 'All') ...[
                 const SizedBox(width: 8),
@@ -463,6 +452,20 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen>
                   },
                 ),
               ),
+
+              if (!state.isScanningNearby && list.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 4, 24, 18),
+                  child: Text(
+                    state.nearbyError ??
+                        'No people within ${state.nearbyRadiusMeters} m. Tap the radar to increase the radius, or update your location from Home.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ),
 
               // People list
               Padding(

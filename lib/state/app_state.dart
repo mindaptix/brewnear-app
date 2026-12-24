@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/models.dart';
@@ -37,6 +36,7 @@ class AppState {
   final List<Person> nearbyPeople;
   final List<Community> communities;
   final bool isScanningNearby;
+  final String? nearbyError;
 
   // Requests & Match
   final String reqTab; // 'in' or 'out'
@@ -92,10 +92,11 @@ class AppState {
     this.obSlide = 0,
     this.setupStep = 0,
     this.roleFilter = 'All',
-    this.nearbyRadiusMeters = 1500,
+    this.nearbyRadiusMeters = 10,
     this.nearbyPeople = const [],
     this.communities = const [],
     this.isScanningNearby = false,
+    this.nearbyError,
     this.reqTab = 'in',
     this.selectedKind = 'coffee',
     this.selectedSlot = 'Today 6:00 PM',
@@ -153,6 +154,7 @@ class AppState {
     List<Person>? nearbyPeople,
     List<Community>? communities,
     bool? isScanningNearby,
+    Object? nearbyError = _unset,
     String? reqTab,
     String? selectedKind,
     String? selectedSlot,
@@ -198,6 +200,9 @@ class AppState {
       nearbyPeople: nearbyPeople ?? this.nearbyPeople,
       communities: communities ?? this.communities,
       isScanningNearby: isScanningNearby ?? this.isScanningNearby,
+      nearbyError: identical(nearbyError, _unset)
+          ? this.nearbyError
+          : nearbyError as String?,
       reqTab: reqTab ?? this.reqTab,
       selectedKind: selectedKind ?? this.selectedKind,
       selectedSlot: selectedSlot ?? this.selectedSlot,
@@ -246,12 +251,12 @@ class AppState {
 
 class AppNotifier extends Notifier<AppState> {
   static const String _storageKey = 'brewnear-live-1';
-  static const String _permAskedKey = 'brewnear-loc-perm-asked';
   static const String _tokenKey = 'brewnear-auth-token';
 
   Timer? _notifTimer;
   Timer? _toastTimer;
   Timer? _chatPollTimer;
+  int _nearbyScanGeneration = 0;
   final ApiClient _api = ApiClient();
   final LiveChatService _liveChat = LiveChatService();
   bool _backendOnline = false;
@@ -296,6 +301,9 @@ class AppNotifier extends Notifier<AppState> {
           gotIn: data['gotIn'] as bool?,
           refreshed: data['refreshed'] as bool?,
           visibleOnRadar: data['visible'] as bool?,
+          currentLocationName: data['locationName'],
+          latitude: data['latitude'],
+          longitude: data['longitude'],
           socShowOnlyAfterCoffee: data['socShow'] as bool?,
           sent: data['sent'] is Map
               ? Map<String, String>.from(data['sent'] as Map)
@@ -366,7 +374,6 @@ class AppNotifier extends Notifier<AppState> {
     } catch (_) {
       // Ignore corrupted state and use defaults
     }
-    unawaited(_requestPermissionsOnFirstLaunch());
     unawaited(_syncFromBackend());
   }
 
@@ -380,6 +387,8 @@ class AppNotifier extends Notifier<AppState> {
               item['id'] as int,
               item['name'] as String,
               item['dist'] as int? ?? 0,
+              latitude: (item['latitude'] as num?)?.toDouble(),
+              longitude: (item['longitude'] as num?)?.toDouble(),
             ),
           );
       setBuildings(buildings);
@@ -523,6 +532,9 @@ class AppNotifier extends Notifier<AppState> {
 
       state = state.copyWith(
         me: nextMe,
+        currentLocationName: meData['currentLocationName'],
+        latitude: (meData['latitude'] as num?)?.toDouble(),
+        longitude: (meData['longitude'] as num?)?.toDouble(),
         inReq: nextInReq,
         inNotes: nextInNotes,
         sent: nextSent,
@@ -552,40 +564,6 @@ class AppNotifier extends Notifier<AppState> {
     }
   }
 
-  Future<void> _requestPermissionsOnFirstLaunch() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (_disposed) return;
-      final alreadyAsked = prefs.getBool(_permAskedKey) ?? false;
-      if (alreadyAsked) return;
-
-      await prefs.setBool(_permAskedKey, true);
-
-      // 1. Location permission
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (_disposed) return;
-      if (permission == LocationPermission.whileInUse ||
-          permission == LocationPermission.always) {
-        await fetchAndUseCurrentLocation();
-      }
-
-      // 2. Gallery / Photos & Videos permission
-      if (_disposed) return;
-      final photoStatus = await Permission.photos.request();
-      if (photoStatus.isDenied && !_disposed) {
-        await Permission.storage.request();
-      }
-      if (!_disposed) {
-        await Permission.videos.request();
-      }
-    } catch (_) {
-      // Ignore on platforms/tests without plugin implementations
-    }
-  }
-
   Future<void> _save() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -596,6 +574,9 @@ class AppNotifier extends Notifier<AppState> {
         'refreshed': state.refreshed,
         'visible': state.visibleOnRadar,
         'socShow': state.socShowOnlyAfterCoffee,
+        'locationName': state.currentLocationName,
+        'latitude': state.latitude,
+        'longitude': state.longitude,
         'sent': state.sent,
         'outNotes': state.outNotes,
         'inReq': state.inReq,
@@ -641,9 +622,10 @@ class AppNotifier extends Notifier<AppState> {
   }
 
   Future<void> scanNearby({String? role}) async {
-    if (state.isScanningNearby) return;
+    final generation = ++_nearbyScanGeneration;
     final activeRole = role ?? state.roleFilter;
-    state = state.copyWith(isScanningNearby: true);
+    final radiusMeters = state.nearbyRadiusMeters;
+    state = state.copyWith(isScanningNearby: true, nearbyError: null);
 
     List<Person>? fetched;
     final scanDelay = Future<void>.delayed(const Duration(milliseconds: 950));
@@ -651,7 +633,7 @@ class AppNotifier extends Notifier<AppState> {
       if (!_backendOnline) throw StateError('Not signed in');
       final res = await _api.getNearby(
         role: activeRole,
-        radiusMeters: state.nearbyRadiusMeters,
+        radiusMeters: radiusMeters,
         lat: state.latitude,
         lng: state.longitude,
       );
@@ -661,11 +643,15 @@ class AppNotifier extends Notifier<AppState> {
           .map(Person.fromJson)
           .toList();
     } catch (_) {
-      // Keep the list empty until the backend is available
+      if (!_disposed && generation == _nearbyScanGeneration) {
+        state = state.copyWith(
+          nearbyError: 'Could not load nearby people. Tap the radar to retry.',
+        );
+      }
     }
 
     await scanDelay;
-    if (_disposed) return;
+    if (_disposed || generation != _nearbyScanGeneration) return;
     state = state.copyWith(
       isScanningNearby: false,
       nearbyPeople: fetched ?? state.nearbyPeople,
@@ -813,11 +799,15 @@ class AppNotifier extends Notifier<AppState> {
   }
 
   void setBuilding(int idx) {
+    final building = buildingByIndex(idx);
     state = state.copyWith(
       me: state.me.copyWith(buildingIndex: idx),
       currentLocationName: null,
+      latitude: building.latitude,
+      longitude: building.longitude,
     );
     _save();
+    unawaited(scanNearby());
     if (_backendOnline) {
       unawaited(
         _api
@@ -840,6 +830,8 @@ class AppNotifier extends Notifier<AppState> {
       longitude: lng,
       locationPromptedThisSession: true,
     );
+    _save();
+    unawaited(scanNearby());
     showToast('Location set to $name');
     if (_backendOnline) {
       unawaited(
@@ -1003,8 +995,18 @@ class AppNotifier extends Notifier<AppState> {
   }
 
   void setNearbyRadius(int radiusMeters) {
-    state = state.copyWith(nearbyRadiusMeters: radiusMeters, nearbyPeople: []);
+    state = state.copyWith(
+      nearbyRadiusMeters: radiusMeters,
+      nearbyPeople: [],
+      nearbyError: null,
+    );
     unawaited(scanNearby());
+  }
+
+  void increaseNearbyRadius() {
+    const steps = [10, 50, 100, 250, 500, 750, 1000];
+    final index = steps.indexOf(state.nearbyRadiusMeters);
+    setNearbyRadius(steps[(index + 1) % steps.length]);
   }
 
   void toggleLike(String postId) {
@@ -1017,25 +1019,31 @@ class AppNotifier extends Notifier<AppState> {
     }
   }
 
-  void addComment(String postId, String text) {
+  Future<bool> addComment(String postId, String text) async {
     final clean = text.trim();
-    if (clean.isEmpty) return;
-    final list = [...(state.comments[postId] ?? <CommentItem>[])];
-    list.add(
-      CommentItem(
-        x: clean,
-        ts: DateTime.now().millisecondsSinceEpoch,
-        pid: state.me.id,
-        name: state.me.name,
-        role: state.me.role,
-      ),
-    );
-    state = state.copyWith(comments: {...state.comments, postId: list});
-    _save();
-    if (_backendOnline) {
-      unawaited(
-        _api.addComment(postId, clean).catchError((_) => <String, dynamic>{}),
-      );
+    if (clean.isEmpty) return false;
+    if (!_backendOnline) {
+      showToast('Sign in to comment');
+      return false;
+    }
+    try {
+      final result = await _api.addComment(postId, clean);
+      if (_disposed) return false;
+      final raw = result['comment'];
+      if (raw is Map<String, dynamic>) {
+        final comment = CommentItem.fromJson(raw);
+        state = state.copyWith(
+          comments: {
+            ...state.comments,
+            postId: [...(state.comments[postId] ?? <CommentItem>[]), comment],
+          },
+        );
+      }
+      await loadComments(postId);
+      return true;
+    } catch (_) {
+      showToast('Comment could not be posted');
+      return false;
     }
   }
 

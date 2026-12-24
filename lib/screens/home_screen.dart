@@ -56,33 +56,76 @@ class HomeScreen extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          // Header
+          // Location header
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
             child: Row(
               children: [
-                PersonAvatar(personId: 'me', size: 46, me: state.me),
-                const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        greetingText(),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppColors.muted,
-                        ),
+                  child: InkWell(
+                    onTap: onOpenLocation,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_rounded,
+                            color: AppColors.brandDeep,
+                            size: 26,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'YOUR LOCATION',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.muted,
+                                    letterSpacing: 1,
+                                  ),
+                                ),
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        state.currentLocationName ??
+                                            (kBuildings.isEmpty
+                                                ? 'Select your location'
+                                                : state.activeLocationName),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                    const Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      size: 21,
+                                      color: AppColors.brandDeep,
+                                    ),
+                                  ],
+                                ),
+                                Text(
+                                  '${greetingText()}, ${state.me.firstName} · ${state.nearbyPeople.length} nearby',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        state.me.name,
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
                 AppIconButton(
@@ -96,60 +139,6 @@ class HomeScreen extends ConsumerWidget {
                   onTap: () => notifier.setTab(2),
                 ),
               ],
-            ),
-          ),
-
-          // Location pill
-          Align(
-            alignment: Alignment.centerLeft,
-            child: GestureDetector(
-              onTap: onOpenLocation,
-              child: Container(
-                margin: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: AppColors.line),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: AppColors.ok,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.ok.withValues(alpha: 0.25),
-                            spreadRadius: 3,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Flexible(
-                      child: Text(
-                        '${state.activeLocationName} · ${state.nearbyPeople.length} people nearby',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: AppColors.muted,
-                    ),
-                  ],
-                ),
-              ),
             ),
           ),
 
@@ -480,7 +469,9 @@ class HomeScreen extends ConsumerWidget {
               padding: EdgeInsets.all(24),
               child: Center(child: Text('No posts nearby yet.')),
             ),
-          ...posts.map((post) => _buildPostCard(context, post, state, notifier)),
+          ...posts.map(
+            (post) => _buildPostCard(context, post, state, notifier),
+          ),
         ],
       ),
     );
@@ -527,7 +518,12 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildPostCard(BuildContext context, PostItem f, AppState state, AppNotifier notifier) {
+  Widget _buildPostCard(
+    BuildContext context,
+    PostItem f,
+    AppState state,
+    AppNotifier notifier,
+  ) {
     final isMe = f.pid == state.me.id;
     final p = isMe ? null : personById(f.pid);
     final authorName = isMe ? state.me.name : (p?.name ?? f.authorName);
@@ -535,7 +531,7 @@ class HomeScreen extends ConsumerWidget {
     final distText = isMe ? 'You' : (p == null ? '' : formatDist(p.dist));
     final timeText = f.ts != null ? formatAgo(f.ts!) : (f.t ?? '');
     final isLiked = state.liked[f.id] ?? false;
-    final cmtCount = f.cm + (state.comments[f.id]?.length ?? 0);
+    final cmtCount = state.comments[f.id]?.length ?? f.cm;
     final comm = f.comm != null
         ? state.communities.where((c) => c.id == f.comm).firstOrNull
         : null;
@@ -873,8 +869,12 @@ class _FeedMediaCarouselState extends State<_FeedMediaCarousel> {
             final media = widget.media[index];
             final path = media.filePath;
             if (media.assetPath != null && media.assetPath!.isNotEmpty) {
-              return Image.asset(media.assetPath!, fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const Center(child: Icon(Icons.broken_image_outlined)));
+              return Image.asset(
+                media.assetPath!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) =>
+                    const Center(child: Icon(Icons.broken_image_outlined)),
+              );
             }
             if (media.type == PostMediaType.scene || path == null) {
               return SceneIllustration(kind: media.scene ?? 'desk');

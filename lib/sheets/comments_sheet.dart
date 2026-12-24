@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -16,11 +17,16 @@ class CommentsSheet extends ConsumerStatefulWidget {
 
 class _CommentsSheetState extends ConsumerState<CommentsSheet> {
   final TextEditingController _ctrl = TextEditingController();
+  bool _sending = false;
+  bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(appProvider.notifier).loadComments(widget.post.id));
+    Future.microtask(() async {
+      await ref.read(appProvider.notifier).loadComments(widget.post.id);
+      if (mounted) setState(() => _loading = false);
+    });
   }
 
   @override
@@ -29,11 +35,16 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     super.dispose();
   }
 
-  void _send() {
+  Future<void> _send() async {
     final text = _ctrl.text.trim();
-    if (text.isEmpty) return;
-    ref.read(appProvider.notifier).addComment(widget.post.id, text);
-    _ctrl.clear();
+    if (text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    final posted = await ref
+        .read(appProvider.notifier)
+        .addComment(widget.post.id, text);
+    if (!mounted) return;
+    if (posted) _ctrl.clear();
+    setState(() => _sending = false);
   }
 
   @override
@@ -86,7 +97,9 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
           const SizedBox(height: 8),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 320),
-            child: mine.isEmpty
+            child: _loading && mine.isEmpty
+                ? const Center(child: CircularProgressIndicator())
+                : mine.isEmpty
                 ? const Padding(
                     padding: EdgeInsets.symmetric(vertical: 22),
                     child: Text(
@@ -98,9 +111,13 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                     shrinkWrap: true,
                     children: [
                       ...mine.map((c) {
-                        return _commentRow(c.pid.isEmpty ? 'me' : c.pid,
-                            c.name.isEmpty ? state.me.name : c.name,
-                            c.role.isEmpty ? formatAgo(c.ts) : c.role, c.x, state.me);
+                        return _commentRow(
+                          c.pid.isEmpty ? 'me' : c.pid,
+                          c.name.isEmpty ? state.me.name : c.name,
+                          c.role.isEmpty ? formatAgo(c.ts) : c.role,
+                          c.x,
+                          state.me,
+                        );
                       }),
                     ],
                   ),
@@ -111,31 +128,59 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
               Expanded(
                 child: TextField(
                   controller: _ctrl,
-                  onSubmitted: (_) => _send(),
+                  onSubmitted: (_) {
+                    _send();
+                  },
                   decoration: InputDecoration(
                     hintText: 'Add a comment',
                     filled: true,
                     fillColor: AppColors.surface,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(999),
-                      borderSide: const BorderSide(color: AppColors.line, width: 1.5),
+                      borderSide: const BorderSide(
+                        color: AppColors.line,
+                        width: 1.5,
+                      ),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(999),
-                      borderSide: const BorderSide(color: AppColors.brand, width: 1.5),
+                      borderSide: const BorderSide(
+                        color: AppColors.brand,
+                        width: 1.5,
+                      ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               GestureDetector(
-                onTap: _send,
+                onTap: () {
+                  _send();
+                },
                 child: Container(
                   width: 46,
                   height: 46,
-                  decoration: const BoxDecoration(color: AppColors.brand, shape: BoxShape.circle),
-                  child: const Icon(Icons.send_rounded, color: Colors.white, size: 19),
+                  decoration: const BoxDecoration(
+                    color: AppColors.brand,
+                    shape: BoxShape.circle,
+                  ),
+                  child: _sending
+                      ? const Padding(
+                          padding: EdgeInsets.all(13),
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.send_rounded,
+                          color: Colors.white,
+                          size: 19,
+                        ),
                 ),
               ),
             ],
@@ -145,7 +190,13 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     );
   }
 
-  Widget _commentRow(String pid, String name, String sub, String body, UserProfile me) {
+  Widget _commentRow(
+    String pid,
+    String name,
+    String sub,
+    String body,
+    UserProfile me,
+  ) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -166,12 +217,21 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                 children: [
                   RichText(
                     text: TextSpan(
-                      style: const TextStyle(fontSize: 13, color: AppColors.ink),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.ink,
+                      ),
                       children: [
-                        TextSpan(text: name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                        TextSpan(
+                          text: name,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
                         TextSpan(
                           text: ' · $sub',
-                          style: const TextStyle(color: AppColors.muted, fontSize: 11.5),
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 11.5,
+                          ),
                         ),
                       ],
                     ),

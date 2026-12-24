@@ -6,18 +6,27 @@ import 'package:http/testing.dart';
 void main() {
   test('registers and signs in with credential routes', () async {
     final requests = <http.Request>[];
-    final client = ApiClient(client: MockClient((request) async {
-      requests.add(request);
-      return http.Response('{"token":"token","user":{"id":"user-1"}}', 200);
-    }));
+    final client = ApiClient(
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response('{"token":"token","user":{"id":"user-1"}}', 200);
+      }),
+    );
 
-    await client.register(email: 'alex@example.com', password: 'secret123',
-      name: 'Alex', role: 'Designer', co: 'Studio', bio: 'Coffee nearby',
-      buildingIndex: 0);
+    await client.register(
+      email: 'alex@example.com',
+      password: 'secret123',
+      name: 'Alex',
+      role: 'Designer',
+      co: 'Studio',
+      bio: 'Coffee nearby',
+      buildingIndex: 0,
+    );
     await client.login('alex@example.com', 'secret123');
 
     expect(requests.map((r) => r.url.path), [
-      '/api/auth/register', '/api/auth/login',
+      '/api/auth/register',
+      '/api/auth/login',
     ]);
     expect(requests.first.body, contains('Coffee nearby'));
     expect(client.token, 'token');
@@ -50,4 +59,27 @@ void main() {
       );
     },
   );
+
+  test('keeps a 10 m search accurate against an older 100 m backend', () async {
+    final requestedRadii = <String?>[];
+    final client = ApiClient(
+      client: MockClient((request) async {
+        final radius = request.url.queryParameters['radiusMeters'];
+        requestedRadii.add(radius);
+        if (radius == '10') {
+          return http.Response('{"error":"Invalid radiusMeters"}', 400);
+        }
+        return http.Response('''{"people":[
+        {"id":"near","dist":5},
+        {"id":"far","dist":75}
+      ],"radiusMeters":100}''', 200);
+      }),
+    );
+
+    final result = await client.getNearby(radiusMeters: 10);
+    expect(requestedRadii, ['10', '100']);
+    expect((result['people'] as List).length, 1);
+    expect((result['people'] as List).first['id'], 'near');
+    expect(result['radiusMeters'], 10);
+  });
 }

@@ -182,10 +182,10 @@ class ApiClient {
 
   Future<Map<String, dynamic>> getNearby({
     String role = 'All',
-    int radiusMeters = 1500,
+    int radiusMeters = 10,
     double? lat,
     double? lng,
-  }) {
+  }) async {
     final params = <String, String>{
       'role': role,
       'radiusMeters': '$radiusMeters',
@@ -193,7 +193,25 @@ class ApiClient {
     if (lat != null) params['lat'] = lat.toString();
     if (lng != null) params['lng'] = lng.toString();
     final query = Uri(queryParameters: params).query;
-    return _get('/api/nearby?$query');
+    try {
+      return await _get('/api/nearby?$query');
+    } on ApiException catch (error) {
+      if (error.statusCode != 400 || radiusMeters >= 100) rethrow;
+      // Older deployed servers accept a minimum of 100 m. Apply the smaller
+      // radius locally using the distances returned by that server.
+      params['radiusMeters'] = '100';
+      final fallback = await _get(
+        '/api/nearby?${Uri(queryParameters: params).query}',
+      );
+      final people = (fallback['people'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .where(
+            (person) =>
+                (person['dist'] as num? ?? double.infinity) <= radiusMeters,
+          )
+          .toList();
+      return {...fallback, 'people': people, 'radiusMeters': radiusMeters};
+    }
   }
 
   Future<Map<String, dynamic>> getNearbyPlaces({

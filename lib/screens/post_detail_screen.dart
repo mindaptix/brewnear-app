@@ -39,8 +39,11 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
   List<PostItem> _authorPosts(AppState state) {
     final pid = widget.initialPost.pid;
-    final list = state.allPosts.where((p) => p.pid == pid && !_deleted.contains(p.id)).toList();
-    if (!_deleted.contains(widget.initialPost.id) && !list.any((p) => p.id == widget.initialPost.id)) {
+    final list = state.allPosts
+        .where((p) => p.pid == pid && !_deleted.contains(p.id))
+        .toList();
+    if (!_deleted.contains(widget.initialPost.id) &&
+        !list.any((p) => p.id == widget.initialPost.id)) {
       list.insert(0, widget.initialPost);
     }
     // Put tapped post first so it's immediately visible
@@ -174,8 +177,12 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                           ),
                           onDeleteTap: () async {
                             final deleted = await notifier.deletePost(post.id);
-                            if (deleted && mounted) setState(() => _deleted.add(post.id));
-                            if (deleted && context.mounted && posts.length == 1) {
+                            if (deleted && mounted) {
+                              setState(() => _deleted.add(post.id));
+                            }
+                            if (deleted &&
+                                context.mounted &&
+                                posts.length == 1) {
                               Navigator.of(context).pop();
                             }
                           },
@@ -320,7 +327,7 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
     final media = post.resolvedMedia;
     final isLiked = widget.state.liked[post.id] ?? false;
     final likeCount = post.likes + (isLiked ? 1 : 0);
-    final cmtCount = post.cm + (widget.state.comments[post.id]?.length ?? 0);
+    final cmtCount = widget.state.comments[post.id]?.length ?? post.cm;
     final timeText = post.ts != null
         ? '${formatAgo(post.ts!)} ago'
         : '${post.t ?? ''} ago';

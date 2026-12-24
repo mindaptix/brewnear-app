@@ -1,12 +1,21 @@
 import 'package:flutter/material.dart';
+
 import '../theme/app_theme.dart';
 
 class Building {
   final int index;
   final String name;
   final int dist;
+  final double? latitude;
+  final double? longitude;
 
-  const Building(this.index, this.name, this.dist);
+  const Building(
+    this.index,
+    this.name,
+    this.dist, {
+    this.latitude,
+    this.longitude,
+  });
 }
 
 class PastRole {
@@ -25,7 +34,8 @@ class Person {
   final int fl;
   final int dist;
   final double ang;
-  final List<dynamic> look; // [skinIdx, hairStyle, hairColorIdx, glasses, shirtIdx]
+  final List<dynamic>
+  look; // [skinIdx, hairStyle, hairColorIdx, glasses, shirtIdx]
   final Map<String, bool> soc;
   final List<String> tags;
   final String bio;
@@ -58,7 +68,9 @@ class Person {
   String get firstName => name.split(' ').first;
 
   factory Person.fromJson(Map<String, dynamic> j) {
-    final socRaw = j['soc'] is Map ? Map<String, dynamic>.from(j['soc'] as Map) : const <String, dynamic>{};
+    final socRaw = j['soc'] is Map
+        ? Map<String, dynamic>.from(j['soc'] as Map)
+        : const <String, dynamic>{};
     final pastRaw = (j['past'] as List?) ?? const [];
     return Person(
       id: j['id'] as String,
@@ -75,7 +87,12 @@ class Person {
       bio: j['bio'] as String? ?? '',
       past: pastRaw
           .whereType<Map>()
-          .map((e) => PastRole(e['title']?.toString() ?? '', e['company']?.toString() ?? ''))
+          .map(
+            (e) => PastRole(
+              e['title']?.toString() ?? '',
+              e['company']?.toString() ?? '',
+            ),
+          )
           .toList(),
       coffees: j['coffees'] as int? ?? 0,
       open: j['open'] as bool? ?? true,
@@ -136,23 +153,23 @@ class PostMedia {
   });
 
   Map<String, dynamic> toJson() => {
-        'type': type.name,
-        'filePath': filePath,
-        'assetPath': assetPath,
-        'scene': scene,
-        'durationLabel': durationLabel,
-      };
+    'type': type.name,
+    'filePath': filePath,
+    'assetPath': assetPath,
+    'scene': scene,
+    'durationLabel': durationLabel,
+  };
 
   factory PostMedia.fromJson(Map<String, dynamic> j) => PostMedia(
-        type: PostMediaType.values.firstWhere(
-          (e) => e.name == j['type'],
-          orElse: () => PostMediaType.image,
-        ),
-        filePath: j['filePath'] as String?,
-        assetPath: j['assetPath'] as String?,
-        scene: j['scene'] as String?,
-        durationLabel: j['durationLabel'] as String?,
-      );
+    type: PostMediaType.values.firstWhere(
+      (e) => e.name == j['type'],
+      orElse: () => PostMediaType.image,
+    ),
+    filePath: j['filePath'] as String?,
+    assetPath: j['assetPath'] as String?,
+    scene: j['scene'] as String?,
+    durationLabel: j['durationLabel'] as String?,
+  );
 }
 
 class PostItem {
@@ -198,39 +215,40 @@ class PostItem {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'pid': pid,
-        'authorName': authorName,
-        'authorRole': authorRole,
-        't': t,
-        'ts': ts,
-        'text': text,
-        'sc': sc,
-        'imgPath': imgPath,
-        'media': media.map((m) => m.toJson()).toList(),
-        'likes': likes,
-        'cm': cm,
-        'comm': comm,
-      };
+    'id': id,
+    'pid': pid,
+    'authorName': authorName,
+    'authorRole': authorRole,
+    't': t,
+    'ts': ts,
+    'text': text,
+    'sc': sc,
+    'imgPath': imgPath,
+    'media': media.map((m) => m.toJson()).toList(),
+    'likes': likes,
+    'cm': cm,
+    'comm': comm,
+  };
 
   factory PostItem.fromJson(Map<String, dynamic> j) => PostItem(
-        id: j['id'] as String,
-        pid: j['pid'] as String,
-        authorName: j['authorName'] as String? ?? '',
-        authorRole: j['authorRole'] as String? ?? '',
-        t: j['t'] as String?,
-        ts: j['ts'] as int?,
-        text: j['text'] as String? ?? '',
-        sc: j['sc'] as String?,
-        imgPath: j['imgPath'] as String?,
-        media: (j['media'] as List?)
-                ?.map((e) => PostMedia.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            const [],
-        likes: j['likes'] as int? ?? 0,
-        cm: j['cm'] as int? ?? 0,
-        comm: j['comm'] as String?,
-      );
+    id: j['id'] as String,
+    pid: j['pid'] as String,
+    authorName: j['authorName'] as String? ?? '',
+    authorRole: j['authorRole'] as String? ?? '',
+    t: j['t'] as String?,
+    ts: j['ts'] as int?,
+    text: j['text'] as String? ?? '',
+    sc: j['sc'] as String?,
+    imgPath: j['imgPath'] as String?,
+    media:
+        (j['media'] as List?)
+            ?.map((e) => PostMedia.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        const [],
+    likes: j['likes'] as int? ?? 0,
+    cm: j['cm'] as int? ?? 0,
+    comm: j['comm'] as String?,
+  );
 }
 
 class ChatMessage {
@@ -243,10 +261,10 @@ class ChatMessage {
   Map<String, dynamic> toJson() => {'f': f, 'x': x, 't': t};
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
-        f: j['f'] as String,
-        x: j['x'] as String,
-        t: j['t'] as String,
-      );
+    f: j['f'] as String,
+    x: j['x'] as String,
+    t: j['t'] as String,
+  );
 }
 
 class CommentItem {
@@ -256,19 +274,29 @@ class CommentItem {
   final String name;
   final String role;
 
-  const CommentItem({required this.x, required this.ts,
-    this.pid = '', this.name = '', this.role = ''});
+  const CommentItem({
+    required this.x,
+    required this.ts,
+    this.pid = '',
+    this.name = '',
+    this.role = '',
+  });
 
-  Map<String, dynamic> toJson() => {'x': x, 'ts': ts,
-    'pid': pid, 'name': name, 'role': role};
+  Map<String, dynamic> toJson() => {
+    'x': x,
+    'ts': ts,
+    'pid': pid,
+    'name': name,
+    'role': role,
+  };
 
   factory CommentItem.fromJson(Map<String, dynamic> j) => CommentItem(
-        x: j['x'] as String,
-        ts: j['ts'] as int,
-        pid: j['pid'] as String? ?? '',
-        name: j['name'] as String? ?? '',
-        role: j['role'] as String? ?? '',
-      );
+    x: j['x'] as String,
+    ts: j['ts'] as int,
+    pid: j['pid'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    role: j['role'] as String? ?? '',
+  );
 }
 
 class MeetKind {
@@ -309,10 +337,16 @@ class UserProfile {
     this.facebook = '',
   });
 
-  String get firstName => name.trim().isEmpty ? 'You' : name.trim().split(RegExp(r'\s+')).first;
+  String get firstName =>
+      name.trim().isEmpty ? 'You' : name.trim().split(RegExp(r'\s+')).first;
 
   String get initials {
-    final parts = name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).take(2).toList();
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .take(2)
+        .toList();
     if (parts.isEmpty) return '?';
     return parts.map((e) => e[0].toUpperCase()).join();
   }
@@ -328,48 +362,47 @@ class UserProfile {
     String? instagram,
     String? youtube,
     String? facebook,
-  }) =>
-      UserProfile(
-        id: id,
-        name: name ?? this.name,
-        role: role ?? this.role,
-        co: co ?? this.co,
-        bio: bio ?? this.bio,
-        photoPath: photoPath ?? this.photoPath,
-        buildingIndex: buildingIndex ?? this.buildingIndex,
-        linkedin: linkedin ?? this.linkedin,
-        instagram: instagram ?? this.instagram,
-        youtube: youtube ?? this.youtube,
-        facebook: facebook ?? this.facebook,
-      );
+  }) => UserProfile(
+    id: id,
+    name: name ?? this.name,
+    role: role ?? this.role,
+    co: co ?? this.co,
+    bio: bio ?? this.bio,
+    photoPath: photoPath ?? this.photoPath,
+    buildingIndex: buildingIndex ?? this.buildingIndex,
+    linkedin: linkedin ?? this.linkedin,
+    instagram: instagram ?? this.instagram,
+    youtube: youtube ?? this.youtube,
+    facebook: facebook ?? this.facebook,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'role': role,
-        'co': co,
-        'bio': bio,
-        'photoPath': photoPath,
-        'buildingIndex': buildingIndex,
-        'linkedin': linkedin,
-        'instagram': instagram,
-        'youtube': youtube,
-        'facebook': facebook,
-      };
+    'id': id,
+    'name': name,
+    'role': role,
+    'co': co,
+    'bio': bio,
+    'photoPath': photoPath,
+    'buildingIndex': buildingIndex,
+    'linkedin': linkedin,
+    'instagram': instagram,
+    'youtube': youtube,
+    'facebook': facebook,
+  };
 
   factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
-        id: j['id'] as String? ?? '',
-        name: j['name'] as String? ?? '',
-        role: j['role'] as String? ?? '',
-        co: j['co'] as String? ?? '',
-        bio: j['bio'] as String? ?? '',
-        photoPath: j['photoPath'] as String? ?? '',
-        buildingIndex: j['buildingIndex'] as int? ?? 0,
-        linkedin: j['linkedin'] as String? ?? '',
-        instagram: j['instagram'] as String? ?? '',
-        youtube: j['youtube'] as String? ?? '',
-        facebook: j['facebook'] as String? ?? '',
-      );
+    id: j['id'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    role: j['role'] as String? ?? '',
+    co: j['co'] as String? ?? '',
+    bio: j['bio'] as String? ?? '',
+    photoPath: j['photoPath'] as String? ?? '',
+    buildingIndex: j['buildingIndex'] as int? ?? 0,
+    linkedin: j['linkedin'] as String? ?? '',
+    instagram: j['instagram'] as String? ?? '',
+    youtube: j['youtube'] as String? ?? '',
+    facebook: j['facebook'] as String? ?? '',
+  );
 }
 
 class AppNotificationData {
@@ -402,10 +435,38 @@ Building buildingByIndex(int index) {
 }
 
 const List<MeetKind> kMeetKinds = [
-  MeetKind('coffee', 'Coffee', '15 min, nearby café', AppColors.coffee, AppColors.coffeeBg, Icons.coffee_rounded),
-  MeetKind('chai', 'Chai', 'Tapri break downstairs', AppColors.chai, AppColors.chaiBg, Icons.eco_rounded),
-  MeetKind('lunch', 'Lunch', '45 min together', AppColors.lunch, AppColors.lunchBg, Icons.restaurant_rounded),
-  MeetKind('walk', 'Walk', '10 min stroll', AppColors.walk, AppColors.walkBg, Icons.directions_walk_rounded),
+  MeetKind(
+    'coffee',
+    'Coffee',
+    '15 min, nearby café',
+    AppColors.coffee,
+    AppColors.coffeeBg,
+    Icons.coffee_rounded,
+  ),
+  MeetKind(
+    'chai',
+    'Chai',
+    'Tapri break downstairs',
+    AppColors.chai,
+    AppColors.chaiBg,
+    Icons.eco_rounded,
+  ),
+  MeetKind(
+    'lunch',
+    'Lunch',
+    '45 min together',
+    AppColors.lunch,
+    AppColors.lunchBg,
+    Icons.restaurant_rounded,
+  ),
+  MeetKind(
+    'walk',
+    'Walk',
+    '10 min stroll',
+    AppColors.walk,
+    AppColors.walkBg,
+    Icons.directions_walk_rounded,
+  ),
 ];
 
 const List<String> kTimeSlots = [
@@ -416,7 +477,10 @@ const List<String> kTimeSlots = [
 ];
 
 MeetKind kindById(String id) {
-  return kMeetKinds.firstWhere((k) => k.id == id, orElse: () => kMeetKinds.first);
+  return kMeetKinds.firstWhere(
+    (k) => k.id == id,
+    orElse: () => kMeetKinds.first,
+  );
 }
 
 final Map<String, Person> _livePeople = {};
@@ -429,7 +493,8 @@ void clearLivePeople() => _livePeople.clear();
 
 Person? personById(String id) => _livePeople[id];
 
-String formatDist(int d) => d < 1000 ? '$d m' : '${(d / 1000).toStringAsFixed(1)} km';
+String formatDist(int d) =>
+    d < 1000 ? '$d m' : '${(d / 1000).toStringAsFixed(1)} km';
 
 String formatWalk(int d) => '${(d / 80).round().clamp(1, 99)} min walk';
 

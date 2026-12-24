@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'firebase_options.dart';
 import 'models/models.dart';
 import 'screens/chat_screen.dart';
@@ -29,9 +30,7 @@ import 'widgets/common_widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -120,30 +119,23 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
   void _openChat(Person p) {
     _navKey.currentState?.push(
       MaterialPageRoute(
-        builder: (_) => ChatScreen(
-          person: p,
-          onOpenPerson: () => _openPerson(p),
-        ),
+        builder: (_) =>
+            ChatScreen(person: p, onOpenPerson: () => _openPerson(p)),
       ),
     );
   }
 
   void _openInbox() {
     _navKey.currentState?.push(
-      MaterialPageRoute(
-        builder: (_) => InboxScreen(
-          onOpenChat: _openChat,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => InboxScreen(onOpenChat: _openChat)),
     );
   }
 
   void _openCommunities() {
     _navKey.currentState?.push(
       MaterialPageRoute(
-        builder: (_) => CommunitiesScreen(
-          onOpenCommunity: _openCommunityDetail,
-        ),
+        builder: (_) =>
+            CommunitiesScreen(onOpenCommunity: _openCommunityDetail),
       ),
     );
   }
@@ -151,19 +143,15 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
   void _openCommunityDetail(Community c) {
     _navKey.currentState?.push(
       MaterialPageRoute(
-        builder: (_) => CommunityDetailScreen(
-          community: c,
-          onOpenPerson: _openPerson,
-        ),
+        builder: (_) =>
+            CommunityDetailScreen(community: c, onOpenPerson: _openPerson),
       ),
     );
   }
 
   void _openPrivacy() {
     _navKey.currentState?.push(
-      MaterialPageRoute(
-        builder: (_) => const PrivacyScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const PrivacyScreen()),
     );
   }
 
@@ -211,12 +199,10 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => const LocationSheet(),
-    ).whenComplete(() {
-      ref.read(appProvider.notifier).markLocationPrompted();
-    });
+    );
   }
 
-  Future<void> _openNotificationThenLocation() async {
+  Future<void> _openNotificationPrompt() async {
     final ctx = _navKey.currentContext;
     if (ctx == null) return;
     await showModalBottomSheet<bool>(
@@ -225,7 +211,6 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
       backgroundColor: Colors.transparent,
       builder: (_) => const NotificationSheet(),
     );
-    if (mounted) _openLocationPrompt();
   }
 
   @override
@@ -242,9 +227,7 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           if (justSignedUp) {
-            _openNotificationThenLocation();
-          } else {
-            _openLocationPrompt();
+            _openNotificationPrompt();
           }
         });
       }
@@ -261,19 +244,19 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
         AppRoute.setup => const SetupScreen(),
         AppRoute.signIn => const SignInScreen(),
         AppRoute.main => _MainShell(
-            onOpenPerson: _openPerson,
-            onAskPerson: _openAskSheet,
-            onOpenMatch: _openMatch,
-            onOpenChat: _openChat,
-            onOpenInbox: _openInbox,
-            onOpenCommunities: _openCommunities,
-            onOpenCommunity: _openCommunityDetail,
-            onOpenPrivacy: _openPrivacy,
-            onOpenComposer: _openComposer,
-            onOpenComments: _openComments,
-            onOpenPost: _openPost,
-            onOpenLocation: _openLocationPrompt,
-          ),
+          onOpenPerson: _openPerson,
+          onAskPerson: _openAskSheet,
+          onOpenMatch: _openMatch,
+          onOpenChat: _openChat,
+          onOpenInbox: _openInbox,
+          onOpenCommunities: _openCommunities,
+          onOpenCommunity: _openCommunityDetail,
+          onOpenPrivacy: _openPrivacy,
+          onOpenComposer: _openComposer,
+          onOpenComments: _openComments,
+          onOpenPost: _openPost,
+          onOpenLocation: _openLocationPrompt,
+        ),
       },
       builder: (context, child) {
         return Stack(
@@ -365,19 +348,14 @@ class _MainShell extends ConsumerWidget {
               onOpenPost: onOpenPost,
               onOpenLocation: onOpenLocation,
             ),
-            NearbyScreen(
-              onOpenPerson: onOpenPerson,
-              onAskPerson: onAskPerson,
-            ),
+            NearbyScreen(onOpenPerson: onOpenPerson, onAskPerson: onAskPerson),
             RequestsScreen(
               onOpenPerson: onOpenPerson,
               onOpenMatch: onOpenMatch,
               onOpenChat: onOpenChat,
               onOpenInbox: onOpenInbox,
             ),
-            MeScreen(
-              onOpenPrivacy: onOpenPrivacy,
-            ),
+            MeScreen(onOpenPrivacy: onOpenPrivacy),
           ],
         ),
       ),

@@ -12,11 +12,13 @@ import '../widgets/illustrations.dart';
 class NearbyScreen extends ConsumerStatefulWidget {
   final ValueChanged<Person> onOpenPerson;
   final ValueChanged<Person> onAskPerson;
+  final VoidCallback onOpenLocation;
 
   const NearbyScreen({
     super.key,
     required this.onOpenPerson,
     required this.onAskPerson,
+    required this.onOpenLocation,
   });
 
   @override
@@ -113,7 +115,9 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen>
                       ),
                     ),
                     Text(
-                      'Within ${state.nearbyRadiusMeters} m of ${state.activeLocationName}',
+                      state.hasLocation
+                          ? 'Within ${state.nearbyRadiusMeters} m of ${state.activeLocationName}'
+                          : 'Location not set',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -456,14 +460,39 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen>
               if (!state.isScanningNearby && list.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 4, 24, 18),
-                  child: Text(
-                    state.nearbyError ??
-                        'No people within ${state.nearbyRadiusMeters} m. Tap the radar to increase the radius, or update your location from Home.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.muted,
-                    ),
+                  child: Column(
+                    children: [
+                      Text(
+                        state.nearbyError ??
+                            (state.hasLocation
+                                ? 'No one is here within ${state.nearbyRadiusMeters} m yet.'
+                                : 'Set your location to see people around you.'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (state.nearbyError != null)
+                        BrewButton(
+                          label: 'Try again',
+                          small: true,
+                          onTap: notifier.scanNearby,
+                        )
+                      else if (!state.hasLocation)
+                        BrewButton(
+                          label: 'Set location',
+                          small: true,
+                          onTap: widget.onOpenLocation,
+                        )
+                      else if (state.nearbyRadiusMeters < 1000)
+                        BrewButton(
+                          label: 'Search wider',
+                          small: true,
+                          onTap: notifier.increaseNearbyRadius,
+                        ),
+                    ],
                   ),
                 ),
 
@@ -508,7 +537,8 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen>
                                               ),
                                             ),
                                             const SizedBox(width: 4),
-                                            const VerifiedBadge(size: 15),
+                                            if (p.verified)
+                                              const VerifiedBadge(size: 15),
                                           ],
                                         ),
                                         Text(
@@ -533,10 +563,6 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen>
                                                   color: AppColors.brandDeep,
                                                   fontWeight: FontWeight.w800,
                                                 ),
-                                              ),
-                                              TextSpan(
-                                                text:
-                                                    ' · ${state.currentLocationName ?? buildingByIndex(p.b).name}',
                                               ),
                                               if (p.open)
                                                 const TextSpan(

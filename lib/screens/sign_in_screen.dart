@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/app_state.dart';
+import '../sheets/account_dialogs.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/illustrations.dart';
@@ -67,6 +68,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     final notifier = ref.read(appProvider.notifier);
+    final emailEnabled = ref.watch(appProvider).emailEnabled;
     return Scaffold(
       backgroundColor: AppColors.canvas,
       body: SafeArea(
@@ -255,6 +257,21 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                                 ? 'Enter your password'
                                 : null,
                           ),
+                          if (emailEnabled)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => showDialog<void>(
+                                        context: context,
+                                        builder: (_) => ResetPasswordDialog(
+                                          email: _email.text.trim(),
+                                        ),
+                                      ),
+                                child: const Text('Forgot password?'),
+                              ),
+                            ),
                           if (_error != null) ...[
                             const SizedBox(height: 18),
                             Container(

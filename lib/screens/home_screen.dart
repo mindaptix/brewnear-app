@@ -9,6 +9,7 @@ import '../services/api_client.dart';
 import '../services/share_helper.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/post_safety_menu.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/illustrations.dart';
 
@@ -92,10 +93,9 @@ class HomeScreen extends ConsumerWidget {
                                   children: [
                                     Flexible(
                                       child: Text(
-                                        state.currentLocationName ??
-                                            (kBuildings.isEmpty
-                                                ? 'Select your location'
-                                                : state.activeLocationName),
+                                        state.hasLocation
+                                            ? state.activeLocationName
+                                            : 'Set your location',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
@@ -143,71 +143,72 @@ class HomeScreen extends ConsumerWidget {
           ),
 
           // Stories row
-          SizedBox(
-            height: 124,
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
-              scrollDirection: Axis.horizontal,
-              itemCount: near.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 14),
-              itemBuilder: (_, i) {
-                final p = near[i];
-                return GestureDetector(
-                  onTap: () => onOpenPerson(p),
-                  child: SizedBox(
-                    width: 64,
-                    child: Column(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: SweepGradient(
-                              colors: [
-                                AppColors.brand,
-                                Color(0xFFF4B27A),
-                                AppColors.brand,
-                              ],
-                            ),
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.all(2.5),
+          if (near.isNotEmpty)
+            SizedBox(
+              height: 124,
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+                scrollDirection: Axis.horizontal,
+                itemCount: near.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 14),
+                itemBuilder: (_, i) {
+                  final p = near[i];
+                  return GestureDetector(
+                    onTap: () => onOpenPerson(p),
+                    child: SizedBox(
+                      width: 64,
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(3),
                             decoration: const BoxDecoration(
-                              color: AppColors.canvas,
                               shape: BoxShape.circle,
+                              gradient: SweepGradient(
+                                colors: [
+                                  AppColors.brand,
+                                  Color(0xFFF4B27A),
+                                  AppColors.brand,
+                                ],
+                              ),
                             ),
-                            child: PersonAvatar(
-                              personId: p.id,
-                              size: 52,
-                              me: state.me,
+                            child: Container(
+                              padding: const EdgeInsets.all(2.5),
+                              decoration: const BoxDecoration(
+                                color: AppColors.canvas,
+                                shape: BoxShape.circle,
+                              ),
+                              child: PersonAvatar(
+                                personId: p.id,
+                                size: 52,
+                                me: state.me,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          p.firstName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                          const SizedBox(height: 4),
+                          Text(
+                            p.firstName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                        Text(
-                          formatDist(p.dist),
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.muted,
-                            fontWeight: FontWeight.w600,
+                          Text(
+                            formatDist(p.dist),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.muted,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
 
           // Sky category pills
           SizedBox(
@@ -239,15 +240,6 @@ class HomeScreen extends ConsumerWidget {
                   },
                 ),
                 _catBtn(
-                  'Same tower',
-                  Icons.apartment_rounded,
-                  AppColors.green,
-                  () {
-                    notifier.setRoleFilter('All');
-                    notifier.setTab(1);
-                  },
-                ),
-                _catBtn(
                   'Groups',
                   Icons.groups_outlined,
                   AppColors.red,
@@ -258,175 +250,212 @@ class HomeScreen extends ConsumerWidget {
           ),
 
           // Open for coffee now section
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Open for coffee now',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                ),
-                GestureDetector(
-                  onTap: () => notifier.setTab(1),
-                  child: const Text(
-                    'See map',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.brandDeep,
-                    ),
+          if (openNow.isEmpty && state.offline)
+            const SizedBox(height: 14)
+          else if (openNow.isEmpty)
+            AppCard(
+              margin: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    state.hasLocation
+                        ? 'No one is open for coffee within ${state.nearbyRadiusMeters} m right now.'
+                        : 'Set your location to see people around you.',
+                    style: const TextStyle(color: AppColors.ink2),
                   ),
-                ),
-              ],
-            ),
-          ),
-
-          SizedBox(
-            height: 304,
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-              scrollDirection: Axis.horizontal,
-              itemCount: openNow.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (_, i) {
-                final p = openNow[i];
-                return GestureDetector(
-                  onTap: () => onOpenPerson(p),
-                  child: Container(
-                    width: 250,
-                    height: 300,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(28),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.cardShadow,
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(28),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (p.photoUrl.isNotEmpty)
-                            Image.network(
-                              ApiClient.resolveMediaUrl(p.photoUrl),
-                              fit: BoxFit.cover,
-                            )
-                          else if (p.hasPhotoAsset)
-                            Image.asset(
-                              'assets/photos/${p.id}.jpg',
-                              fit: BoxFit.cover,
-                            )
-                          else
-                            SceneIllustration(
-                              kind: ['night', 'sky', 'cafe', 'desk'][i % 4],
-                            ),
-                          // Coffee ask button
-                          Positioned(
-                            top: 10,
-                            right: 10,
-                            child: GestureDetector(
-                              onTap: () => onAskPerson(p),
-                              child: Container(
-                                width: 40,
-                                height: 40,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.brand,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.coffee_rounded,
-                                  color: Colors.white,
-                                  size: 19,
-                                ),
-                              ),
-                            ),
-                          ),
-                          // Glassmorphic bottom overlay
-                          Positioned(
-                            left: 10,
-                            right: 10,
-                            bottom: 10,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(18),
-                              child: BackdropFilter(
-                                filter: ImageFilter.blur(
-                                  sigmaX: 12,
-                                  sigmaY: 12,
-                                ),
-                                child: Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.22),
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.25,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              p.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 17,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 5),
-                                          const VerifiedBadge(size: 16),
-                                        ],
-                                      ),
-                                      Text(
-                                        '${p.role}, ${p.co}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.88,
-                                          ),
-                                          fontSize: 12.5,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        '${formatDist(p.dist)} · ${state.currentLocationName ?? buildingByIndex(p.b).name}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFFFFC79A),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                  const SizedBox(height: 12),
+                  BrewButton(
+                    label: state.hasLocation ? 'Search wider' : 'Set location',
+                    small: true,
+                    onTap: state.hasLocation
+                        ? () {
+                            notifier.setNearbyRadius(1000);
+                            notifier.setTab(1);
+                          }
+                        : onOpenLocation,
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Open for coffee now',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+                  GestureDetector(
+                    onTap: () => notifier.setTab(1),
+                    child: const Text(
+                      'See map',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.brandDeep,
                       ),
                     ),
                   ),
-                );
-              },
+                ],
+              ),
             ),
-          ),
+
+            SizedBox(
+              height: 304,
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                scrollDirection: Axis.horizontal,
+                itemCount: openNow.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (_, i) {
+                  final p = openNow[i];
+                  return GestureDetector(
+                    onTap: () => onOpenPerson(p),
+                    child: Container(
+                      width: 250,
+                      height: 300,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.cardShadow,
+                            blurRadius: 20,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(28),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (p.photoUrl.isNotEmpty)
+                              Image.network(
+                                ApiClient.resolveMediaUrl(p.photoUrl),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => SceneIllustration(
+                                  kind: ['night', 'sky', 'cafe', 'desk'][i % 4],
+                                ),
+                              )
+                            else if (p.hasPhotoAsset)
+                              Image.asset(
+                                'assets/photos/${p.id}.jpg',
+                                fit: BoxFit.cover,
+                              )
+                            else
+                              SceneIllustration(
+                                kind: ['night', 'sky', 'cafe', 'desk'][i % 4],
+                              ),
+                            // Coffee ask button
+                            Positioned(
+                              top: 10,
+                              right: 10,
+                              child: GestureDetector(
+                                onTap: () => onAskPerson(p),
+                                child: Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.brand,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.coffee_rounded,
+                                    color: Colors.white,
+                                    size: 19,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            // Glassmorphic bottom overlay
+                            Positioned(
+                              left: 10,
+                              right: 10,
+                              bottom: 10,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(18),
+                                child: BackdropFilter(
+                                  filter: ImageFilter.blur(
+                                    sigmaX: 12,
+                                    sigmaY: 12,
+                                  ),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.22,
+                                      ),
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.25,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                p.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            if (p.verified)
+                                              const VerifiedBadge(size: 16),
+                                          ],
+                                        ),
+                                        Text(
+                                          '${p.role}, ${p.co}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.88,
+                                            ),
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          formatAway(p.dist),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFFFFC79A),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
 
           // Composer trigger card
           GestureDetector(
@@ -574,7 +603,8 @@ class HomeScreen extends ConsumerWidget {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          const VerifiedBadge(size: 15),
+                          if (isMe ? state.me.emailVerified : f.authorVerified)
+                            const VerifiedBadge(size: 15),
                         ],
                       ),
                       RichText(
@@ -584,7 +614,11 @@ class HomeScreen extends ConsumerWidget {
                             color: AppColors.muted,
                           ),
                           children: [
-                            TextSpan(text: '$authorRole · '),
+                            TextSpan(
+                              text: distText.isEmpty
+                                  ? authorRole
+                                  : '$authorRole · ',
+                            ),
                             TextSpan(
                               text: distText,
                               style: const TextStyle(
@@ -658,6 +692,7 @@ class HomeScreen extends ConsumerWidget {
                       PopupMenuItem(value: 'delete', child: Text('Delete')),
                     ],
                   ),
+                if (!isMe) PostSafetyMenu(post: f, person: p),
               ],
             ),
           ),

@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:brewnear/main.dart';
 import 'package:brewnear/models/models.dart';
@@ -8,6 +12,9 @@ import 'package:brewnear/screens/post_detail_screen.dart';
 import 'package:brewnear/screens/profile_screen.dart';
 import 'package:brewnear/screens/setup_screen.dart';
 import 'package:brewnear/screens/sign_in_screen.dart';
+import 'package:brewnear/services/api_client.dart';
+import 'package:brewnear/services/social_links.dart';
+import 'package:brewnear/services/time_slots.dart';
 import 'package:brewnear/sheets/ask_sheet.dart';
 import 'package:brewnear/sheets/notification_sheet.dart';
 import 'package:brewnear/state/app_state.dart';
@@ -26,42 +33,130 @@ void main() {
     );
   });
 
-  testWidgets('AskSheet records the request without simulating acceptance', (
+  Future<ProviderContainer> pumpAskSheet(
     WidgetTester tester,
+    MockClientHandler handler,
   ) async {
-    final container = ProviderContainer();
+    SharedPreferences.setMockInitialValues({
+      'brewnear-live-1': '{"onboarded": true}',
+      'brewnear-auth-token': 'test-token',
+    });
+    final container = ProviderContainer(
+      overrides: [
+        apiClientProvider.overrideWithValue(
+          ApiClient(client: MockClient(handler)),
+        ),
+      ],
+    );
     addTearDown(container.dispose);
-
     final person = Person.fromJson({'id': 'p1', 'name': 'Alex'});
+    container.read(appProvider);
+    await tester.pump(const Duration(seconds: 1));
     setLivePeople([person]);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          home: Scaffold(body: AskSheet(person: person)),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => AskSheet(person: person),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
         ),
       ),
     );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    return container;
+  }
+
+  /// Lets the live-chat connection timers run out.
+  Future<void> closeSession(
+    WidgetTester tester,
+    ProviderContainer container,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+    await tester.pump(const Duration(seconds: 25));
+  }
+
+  testWidgets('AskSheet sends the chosen request without faking acceptance', (
+    tester,
+  ) async {
+    Map<String, dynamic>? sent;
+    final container = await pumpAskSheet(tester, (request) async {
+      if (request.method == 'POST') {
+        sent = jsonDecode(request.body) as Map<String, dynamic>;
+      }
+      return http.Response('{}', 200);
+    });
+    final slot = upcomingSlots()[1];
 
     await tester.tap(find.text('Chai'));
-    await tester.ensureVisible(find.text('Tomorrow 11 AM'));
-    await tester.tap(find.text('Tomorrow 11 AM'));
-    await tester.ensureVisible(find.byType(TextField));
-    await tester.enterText(find.byType(TextField), 'Let us catch up on D2C!');
+    await tester.ensureVisible(find.text(slot));
+    await tester.tap(find.text(slot));
     await tester.pump();
-
     await tester.ensureVisible(find.text('Send chai request'));
     await tester.tap(find.text('Send chai request'));
     await tester.pump(const Duration(seconds: 12));
+    await tester.pumpAndSettle();
 
-    final state = container.read(appProvider);
-    expect(state.sent['p1'], 'chai');
-    expect(state.outNotes['p1'], [
-      'chai',
-      'Tomorrow 11 AM',
-      'Let us catch up on D2C!',
-    ]);
-    expect(state.accepted['p1'], isNull);
+    expect(sent.toString(), contains(slot));
+    expect(container.read(appProvider).sent['p1'], 'chai');
+    expect(container.read(appProvider).accepted['p1'], isNull);
+    expect(find.byType(AskSheet), findsNothing);
+    await closeSession(tester, container);
+  });
+
+  testWidgets('AskSheet stays open and records nothing when sending fails', (
+    tester,
+  ) async {
+    var posts = 0;
+    final container = await pumpAskSheet(tester, (request) async {
+      if (request.method != 'POST') return http.Response('{}', 200);
+      posts++;
+      return http.Response('{"error":"Try later"}', 500);
+    });
+
+    await tester.ensureVisible(find.text('Send coffee request'));
+    await tester.tap(find.text('Send coffee request'));
+    await tester.pump(const Duration(seconds: 12));
+    await tester.pumpAndSettle();
+
+    expect(posts, 1);
+    expect(find.byType(AskSheet), findsOneWidget);
+    expect(container.read(appProvider).sent['p1'], isNull);
+    await closeSession(tester, container);
+  });
+
+  test('time slots are never in the past', () {
+    final lateEvening = DateTime(2026, 12, 31, 23);
+    expect(upcomingSlots(lateEvening).first, 'Fri 1 Jan, 11:00 AM');
+    expect(
+      upcomingSlots(DateTime(2026, 6, 1, 10)).first,
+      'Mon 1 Jun, 11:00 AM',
+    );
+  });
+
+  test('social links open only on their own network', () {
+    expect(
+      socialUri('ig', '@alex').toString(),
+      'https://www.instagram.com/alex',
+    );
+    expect(
+      socialUri('li', 'linkedin.com/in/alex').toString(),
+      'https://linkedin.com/in/alex',
+    );
+    expect(socialUri('ig', 'https://evil.example/instagram.com'), isNull);
+    expect(socialUri('ig', 'https://instagram.com.evil.example/x'), isNull);
+    expect(socialUri('yt', ''), isNull);
   });
 
   testWidgets('Opens location picker from the home header', (

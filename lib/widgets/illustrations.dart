@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
 import '../models/models.dart';
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
@@ -50,11 +52,31 @@ class _BrewLogoPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     // 3 signal arcs centered around (57, 52)
-    canvas.drawArc(Rect.fromCircle(center: const Offset(57, 52), radius: 8), -math.pi * 0.75, math.pi * 0.5, false, arcPaint);
-    canvas.drawArc(Rect.fromCircle(center: const Offset(57, 52), radius: 18), -math.pi * 0.75, math.pi * 0.5, false, arcPaint);
-    canvas.drawArc(Rect.fromCircle(center: const Offset(57, 52), radius: 28), -math.pi * 0.75, math.pi * 0.5, false, arcPaint);
+    canvas.drawArc(
+      Rect.fromCircle(center: const Offset(57, 52), radius: 8),
+      -math.pi * 0.75,
+      math.pi * 0.5,
+      false,
+      arcPaint,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: const Offset(57, 52), radius: 18),
+      -math.pi * 0.75,
+      math.pi * 0.5,
+      false,
+      arcPaint,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: const Offset(57, 52), radius: 28),
+      -math.pi * 0.75,
+      math.pi * 0.5,
+      false,
+      arcPaint,
+    );
 
-    final cupFill = Paint()..color = cupColor..style = PaintingStyle.fill;
+    final cupFill = Paint()
+      ..color = cupColor
+      ..style = PaintingStyle.fill;
     final cupPath = Path()
       ..moveTo(34, 58)
       ..lineTo(80, 58)
@@ -90,10 +112,7 @@ class VerifiedBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size.square(size),
-      painter: _VerifiedPainter(),
-    );
+    return CustomPaint(size: Size.square(size), painter: _VerifiedPainter());
   }
 }
 
@@ -175,7 +194,11 @@ class PersonAvatar extends StatelessWidget {
           loadingBuilder: (_, imgChild, progress) {
             if (progress == null) return imgChild;
             return ShimmerScope(
-              child: ShimmerBox(width: size, height: size, borderRadius: size / 2),
+              child: ShimmerBox(
+                width: size,
+                height: size,
+                borderRadius: size / 2,
+              ),
             );
           },
         );
@@ -232,7 +255,11 @@ class PersonAvatar extends StatelessWidget {
           painter: FaceAvatarPainter(person: p),
         );
       } else {
-        child = Container(width: size, height: size, color: AppColors.brandSoft);
+        child = Container(
+          width: size,
+          height: size,
+          color: AppColors.brandSoft,
+        );
       }
     }
 
@@ -348,9 +375,18 @@ class FaceAvatarPainter extends CustomPainter {
     canvas.drawPath(neck, Paint()..color = sk);
 
     // Face & ears
-    canvas.drawOval(Rect.fromCenter(center: const Offset(32, 28), width: 24, height: 28), Paint()..color = sk);
-    canvas.drawOval(Rect.fromCenter(center: const Offset(20.5, 29), width: 4, height: 6), Paint()..color = sk);
-    canvas.drawOval(Rect.fromCenter(center: const Offset(43.5, 29), width: 4, height: 6), Paint()..color = sk);
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(32, 28), width: 24, height: 28),
+      Paint()..color = sk,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(20.5, 29), width: 4, height: 6),
+      Paint()..color = sk,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(43.5, 29), width: 4, height: 6),
+      Paint()..color = sk,
+    );
 
     // Hair
     final hairPaint = Paint()..color = hc;
@@ -389,9 +425,16 @@ class FaceAvatarPainter extends CustomPainter {
     canvas.drawCircle(const Offset(27.5, 29), 1.3, eyePaint);
     canvas.drawCircle(const Offset(36.5, 29), 1.3, eyePaint);
 
-    final cheekPaint = Paint()..color = const Color(0xFFE8806A).withValues(alpha: 0.3);
-    canvas.drawOval(Rect.fromCenter(center: const Offset(25, 33), width: 4.4, height: 2.6), cheekPaint);
-    canvas.drawOval(Rect.fromCenter(center: const Offset(39, 33), width: 4.4, height: 2.6), cheekPaint);
+    final cheekPaint = Paint()
+      ..color = const Color(0xFFE8806A).withValues(alpha: 0.3);
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(25, 33), width: 4.4, height: 2.6),
+      cheekPaint,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(39, 33), width: 4.4, height: 2.6),
+      cheekPaint,
+    );
 
     final smile = Path()
       ..moveTo(28.5, 35)
@@ -419,7 +462,8 @@ class FaceAvatarPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant FaceAvatarPainter oldDelegate) => oldDelegate.person.id != person.id;
+  bool shouldRepaint(covariant FaceAvatarPainter oldDelegate) =>
+      oldDelegate.person.id != person.id;
 }
 
 /// Custom scene illustrations ('sky', 'night', 'stage', 'desk', 'cafe', 'cake')
@@ -428,7 +472,12 @@ class SceneIllustration extends StatelessWidget {
   final double? width;
   final double? height;
 
-  const SceneIllustration({super.key, required this.kind, this.width, this.height});
+  const SceneIllustration({
+    super.key,
+    required this.kind,
+    this.width,
+    this.height,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -443,7 +492,14 @@ class _ScenePainter extends CustomPainter {
   final String kind;
   _ScenePainter({required this.kind});
 
-  void _drawTower(Canvas canvas, double x, double y, double w, Color c, Color lit) {
+  void _drawTower(
+    Canvas canvas,
+    double x,
+    double y,
+    double w,
+    Color c,
+    Color lit,
+  ) {
     canvas.drawRect(Rect.fromLTWH(x, y, w, 300 - y), Paint()..color = c);
     final rows = ((300 - y) / 20).floor();
     final cols = (w / 16).floor();
@@ -479,11 +535,43 @@ class _ScenePainter extends CustomPainter {
             colors: [Color(0xFFF08A3C), Color(0xFFFBD9B4)],
           ).createShader(const Rect.fromLTWH(0, 0, 400, 300)),
       );
-      canvas.drawCircle(const Offset(300, 110), 40, Paint()..color = const Color(0xFFFFF1DC));
-      _drawTower(canvas, 10, 120, 80, const Color(0xFF7A4A33), const Color(0xFFFFD38A));
-      _drawTower(canvas, 100, 170, 60, const Color(0xFF8F5A3E), const Color(0xFFFFD38A));
-      _drawTower(canvas, 170, 70, 90, const Color(0xFF5A3526), const Color(0xFFFFD38A));
-      _drawTower(canvas, 270, 140, 110, const Color(0xFF7A4A33), const Color(0xFFFFD38A));
+      canvas.drawCircle(
+        const Offset(300, 110),
+        40,
+        Paint()..color = const Color(0xFFFFF1DC),
+      );
+      _drawTower(
+        canvas,
+        10,
+        120,
+        80,
+        const Color(0xFF7A4A33),
+        const Color(0xFFFFD38A),
+      );
+      _drawTower(
+        canvas,
+        100,
+        170,
+        60,
+        const Color(0xFF8F5A3E),
+        const Color(0xFFFFD38A),
+      );
+      _drawTower(
+        canvas,
+        170,
+        70,
+        90,
+        const Color(0xFF5A3526),
+        const Color(0xFFFFD38A),
+      );
+      _drawTower(
+        canvas,
+        270,
+        140,
+        110,
+        const Color(0xFF7A4A33),
+        const Color(0xFFFFD38A),
+      );
     } else if (kind == 'night') {
       canvas.drawRect(
         const Rect.fromLTWH(0, 0, 400, 300),
@@ -495,26 +583,92 @@ class _ScenePainter extends CustomPainter {
             colors: [Color(0xFF1D1530), Color(0xFF7A3B4A), Color(0xFFE0864A)],
           ).createShader(const Rect.fromLTWH(0, 0, 400, 300)),
       );
-      _drawTower(canvas, 0, 90, 70, const Color(0xFF2A1A24), const Color(0xFFFFCC80));
-      _drawTower(canvas, 80, 50, 60, const Color(0xFF2A1A24), const Color(0xFFFFCC80));
-      _drawTower(canvas, 250, 40, 70, const Color(0xFF2A1A24), const Color(0xFFFFCC80));
-      _drawTower(canvas, 330, 100, 70, const Color(0xFF2A1A24), const Color(0xFFFFCC80));
-      _drawTower(canvas, 160, 130, 70, const Color(0xFF2A1A24), const Color(0xFFFFCC80));
+      _drawTower(
+        canvas,
+        0,
+        90,
+        70,
+        const Color(0xFF2A1A24),
+        const Color(0xFFFFCC80),
+      );
+      _drawTower(
+        canvas,
+        80,
+        50,
+        60,
+        const Color(0xFF2A1A24),
+        const Color(0xFFFFCC80),
+      );
+      _drawTower(
+        canvas,
+        250,
+        40,
+        70,
+        const Color(0xFF2A1A24),
+        const Color(0xFFFFCC80),
+      );
+      _drawTower(
+        canvas,
+        330,
+        100,
+        70,
+        const Color(0xFF2A1A24),
+        const Color(0xFFFFCC80),
+      );
+      _drawTower(
+        canvas,
+        160,
+        130,
+        70,
+        const Color(0xFF2A1A24),
+        const Color(0xFFFFCC80),
+      );
     } else if (kind == 'stage') {
-      canvas.drawRect(const Rect.fromLTWH(0, 0, 400, 300), Paint()..color = const Color(0xFF2B1D16));
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(60, 30, 280, 150), const Radius.circular(8)), Paint()..color = const Color(0xFFFAF6F0));
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(82, 52, 140, 16), const Radius.circular(5)), Paint()..color = AppColors.brand);
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(82, 80, 100, 9), const Radius.circular(4)), Paint()..color = const Color(0xFFCBB9A8));
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 400, 300),
+        Paint()..color = const Color(0xFF2B1D16),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(60, 30, 280, 150),
+          const Radius.circular(8),
+        ),
+        Paint()..color = const Color(0xFFFAF6F0),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(82, 52, 140, 16),
+          const Radius.circular(5),
+        ),
+        Paint()..color = AppColors.brand,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(82, 80, 100, 9),
+          const Radius.circular(4),
+        ),
+        Paint()..color = const Color(0xFFCBB9A8),
+      );
       final bars = [40.0, 62.0, 54.0, 84.0, 104.0];
       for (int i = 0; i < bars.length; i++) {
         canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(232 + i * 20, 166 - bars[i], 13, bars[i]), const Radius.circular(2)),
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(232 + i * 20, 166 - bars[i], 13, bars[i]),
+            const Radius.circular(2),
+          ),
           Paint()..color = i == 4 ? AppColors.brand : const Color(0xFF8A6450),
         );
       }
-      canvas.drawRect(const Rect.fromLTWH(0, 200, 400, 100), Paint()..color = const Color(0xFF3B2A21));
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 200, 400, 100),
+        Paint()..color = const Color(0xFF3B2A21),
+      );
       for (int i = 0; i < 9; i++) {
-        canvas.drawCircle(Offset(22.0 + i * 46, 250), 18, Paint()..color = const Color(0xFF140C08));
+        canvas.drawCircle(
+          Offset(22.0 + i * 46, 250),
+          18,
+          Paint()..color = const Color(0xFF140C08),
+        );
         final p = Path()
           ..moveTo(i * 46.0, 300)
           ..cubicTo(i * 46.0, 282, i * 46.0 + 10, 274, i * 46.0 + 22, 274)
@@ -523,22 +677,83 @@ class _ScenePainter extends CustomPainter {
         canvas.drawPath(p, Paint()..color = const Color(0xFF140C08));
       }
     } else if (kind == 'desk') {
-      canvas.drawRect(const Rect.fromLTWH(0, 0, 400, 300), Paint()..color = const Color(0xFFF3E8DA));
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(220, 20, 160, 150), const Radius.circular(8)), Paint()..color = const Color(0xFFBCD6E6));
-      canvas.drawRect(const Rect.fromLTWH(232, 80, 34, 90), Paint()..color = const Color(0xFF8AA9BF));
-      canvas.drawRect(const Rect.fromLTWH(274, 44, 40, 126), Paint()..color = const Color(0xFF7895AA));
-      canvas.drawRect(const Rect.fromLTWH(322, 96, 44, 74), Paint()..color = const Color(0xFF8AA9BF));
-      final winP = Paint()..color = const Color(0xFFF3E8DA)..strokeWidth = 6;
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 400, 300),
+        Paint()..color = const Color(0xFFF3E8DA),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(220, 20, 160, 150),
+          const Radius.circular(8),
+        ),
+        Paint()..color = const Color(0xFFBCD6E6),
+      );
+      canvas.drawRect(
+        const Rect.fromLTWH(232, 80, 34, 90),
+        Paint()..color = const Color(0xFF8AA9BF),
+      );
+      canvas.drawRect(
+        const Rect.fromLTWH(274, 44, 40, 126),
+        Paint()..color = const Color(0xFF7895AA),
+      );
+      canvas.drawRect(
+        const Rect.fromLTWH(322, 96, 44, 74),
+        Paint()..color = const Color(0xFF8AA9BF),
+      );
+      final winP = Paint()
+        ..color = const Color(0xFFF3E8DA)
+        ..strokeWidth = 6;
       canvas.drawLine(const Offset(220, 95), const Offset(380, 95), winP);
       canvas.drawLine(const Offset(300, 20), const Offset(300, 170), winP);
-      canvas.drawRect(const Rect.fromLTWH(0, 200, 400, 100), Paint()..color = const Color(0xFFC08A5B));
-      canvas.drawRect(const Rect.fromLTWH(0, 200, 400, 12), Paint()..color = const Color(0xFFD49B69));
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(50, 100, 160, 104), const Radius.circular(10)), Paint()..color = const Color(0xFF2B1D16));
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(58, 108, 144, 86), const Radius.circular(5)), Paint()..color = AppColors.brand);
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(72, 122, 74, 10), const Radius.circular(5)), Paint()..color = Colors.white);
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(72, 142, 104, 7), const Radius.circular(3)), Paint()..color = Colors.white.withValues(alpha: 0.6));
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(72, 156, 88, 7), const Radius.circular(3)), Paint()..color = Colors.white.withValues(alpha: 0.6));
-      final kb = Path()..moveTo(38, 204)..lineTo(234, 204)..lineTo(220, 216)..lineTo(52, 216)..close();
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 200, 400, 100),
+        Paint()..color = const Color(0xFFC08A5B),
+      );
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 200, 400, 12),
+        Paint()..color = const Color(0xFFD49B69),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(50, 100, 160, 104),
+          const Radius.circular(10),
+        ),
+        Paint()..color = const Color(0xFF2B1D16),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(58, 108, 144, 86),
+          const Radius.circular(5),
+        ),
+        Paint()..color = AppColors.brand,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(72, 122, 74, 10),
+          const Radius.circular(5),
+        ),
+        Paint()..color = Colors.white,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(72, 142, 104, 7),
+          const Radius.circular(3),
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.6),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(72, 156, 88, 7),
+          const Radius.circular(3),
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.6),
+      );
+      final kb = Path()
+        ..moveTo(38, 204)
+        ..lineTo(234, 204)
+        ..lineTo(220, 216)
+        ..lineTo(52, 216)
+        ..close();
       canvas.drawPath(kb, Paint()..color = const Color(0xFF3A2A22));
       final mug = Path()
         ..moveTo(262, 160)
@@ -549,25 +764,58 @@ class _ScenePainter extends CustomPainter {
         ..close();
       canvas.drawPath(mug, Paint()..color = const Color(0xFFFAF6F0));
     } else if (kind == 'cafe') {
-      canvas.drawRect(const Rect.fromLTWH(0, 0, 400, 300), Paint()..color = const Color(0xFF3A2418));
-      canvas.drawRect(const Rect.fromLTWH(0, 0, 400, 150), Paint()..color = const Color(0xFF5A3A28));
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 400, 300),
+        Paint()..color = const Color(0xFF3A2418),
+      );
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 400, 150),
+        Paint()..color = const Color(0xFF5A3A28),
+      );
       for (int i = 0; i < 12; i++) {
         final cy = 40.0 + math.sin(i) * 8;
         final cx = i * 36.0 + 10;
-        canvas.drawCircle(Offset(cx, cy), 14, Paint()..color = const Color(0xFFFFD27A).withValues(alpha: 0.25));
-        canvas.drawCircle(Offset(cx, cy), 3.5, Paint()..color = const Color(0xFFFFF1C4));
+        canvas.drawCircle(
+          Offset(cx, cy),
+          14,
+          Paint()..color = const Color(0xFFFFD27A).withValues(alpha: 0.25),
+        );
+        canvas.drawCircle(
+          Offset(cx, cy),
+          3.5,
+          Paint()..color = const Color(0xFFFFF1C4),
+        );
       }
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(40, 90, 120, 70), const Radius.circular(6)), Paint()..color = const Color(0xFF2B1D16));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(40, 90, 120, 70),
+          const Radius.circular(6),
+        ),
+        Paint()..color = const Color(0xFF2B1D16),
+      );
       final tp = TextPainter(
-        text: const TextSpan(text: 'BREW\n', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.brand)),
+        text: const TextSpan(
+          text: 'BREW\n',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            color: AppColors.brand,
+          ),
+        ),
         textDirection: TextDirection.ltr,
         textAlign: TextAlign.center,
       )..layout();
       tp.paint(canvas, Offset(100 - tp.width / 2, 110));
-      canvas.drawOval(Rect.fromCenter(center: const Offset(200, 250), width: 320, height: 60), Paint()..color = const Color(0xFFC08A5B));
+      canvas.drawOval(
+        Rect.fromCenter(center: const Offset(200, 250), width: 320, height: 60),
+        Paint()..color = const Color(0xFFC08A5B),
+      );
     } else {
       // cake (10,000 celebration)
-      canvas.drawRect(const Rect.fromLTWH(0, 0, 400, 300), Paint()..color = const Color(0xFFFCEBDC));
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 400, 300),
+        Paint()..color = const Color(0xFFFCEBDC),
+      );
       final balloons = [
         [60.0, AppColors.brand],
         [110.0, const Color(0xFF3B6FD8)],
@@ -578,20 +826,69 @@ class _ScenePainter extends CustomPainter {
         final bx = balloons[i][0] as double;
         final bc = balloons[i][1] as Color;
         final by = 62.0 - i * 6;
-        canvas.drawLine(Offset(bx, 130.0 - i * 6), Offset(bx, 80.0 - i * 6), Paint()..color = const Color(0xFF958579)..strokeWidth = 2);
-        canvas.drawOval(Rect.fromCenter(center: Offset(bx, by), width: 48, height: 60), Paint()..color = bc);
+        canvas.drawLine(
+          Offset(bx, 130.0 - i * 6),
+          Offset(bx, 80.0 - i * 6),
+          Paint()
+            ..color = const Color(0xFF958579)
+            ..strokeWidth = 2,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(bx, by), width: 48, height: 60),
+          Paint()..color = bc,
+        );
       }
-      canvas.drawRect(const Rect.fromLTWH(0, 220, 400, 80), Paint()..color = const Color(0xFFC08A5B));
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(130, 146, 140, 78), const Radius.circular(8)), Paint()..color = const Color(0xFFFAF6F0));
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(130, 146, 140, 20), const Radius.circular(8)), Paint()..color = AppColors.brand);
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(150, 118, 100, 32), const Radius.circular(6)), Paint()..color = const Color(0xFFFAF6F0));
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(150, 118, 100, 10), const Radius.circular(5)), Paint()..color = const Color(0xFFE9B57F));
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 220, 400, 80),
+        Paint()..color = const Color(0xFFC08A5B),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(130, 146, 140, 78),
+          const Radius.circular(8),
+        ),
+        Paint()..color = const Color(0xFFFAF6F0),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(130, 146, 140, 20),
+          const Radius.circular(8),
+        ),
+        Paint()..color = AppColors.brand,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(150, 118, 100, 32),
+          const Radius.circular(6),
+        ),
+        Paint()..color = const Color(0xFFFAF6F0),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(150, 118, 100, 10),
+          const Radius.circular(5),
+        ),
+        Paint()..color = const Color(0xFFE9B57F),
+      );
       for (final x in [170.0, 200.0, 230.0]) {
-        canvas.drawRect(Rect.fromLTWH(x - 2, 98, 4, 20), Paint()..color = const Color(0xFF3B6FD8));
-        canvas.drawOval(Rect.fromCenter(center: Offset(x, 94), width: 6, height: 10), Paint()..color = const Color(0xFFFFB02E));
+        canvas.drawRect(
+          Rect.fromLTWH(x - 2, 98, 4, 20),
+          Paint()..color = const Color(0xFF3B6FD8),
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(x, 94), width: 6, height: 10),
+          Paint()..color = const Color(0xFFFFB02E),
+        );
       }
       final tp = TextPainter(
-        text: const TextSpan(text: '10,000', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Color(0xFF2B1D16))),
+        text: const TextSpan(
+          text: '10,000',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFF2B1D16),
+          ),
+        ),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, Offset(200 - tp.width / 2, 180));
@@ -601,7 +898,8 @@ class _ScenePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ScenePainter oldDelegate) => oldDelegate.kind != kind;
+  bool shouldRepaint(covariant _ScenePainter oldDelegate) =>
+      oldDelegate.kind != kind;
 }
 
 /// Radar background painter (roads, radial glow, concentric rings, center building)
@@ -627,9 +925,24 @@ class RadarBackgroundPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 10
       ..strokeCap = StrokeCap.round;
-    canvas.drawPath(Path()..moveTo(-10, 120)..quadraticBezierTo(150, 100, 400, 160), roadPaint);
-    canvas.drawPath(Path()..moveTo(120, -10)..quadraticBezierTo(140, 160, 110, 340), roadPaint);
-    canvas.drawPath(Path()..moveTo(260, -10)..quadraticBezierTo(250, 180, 290, 340), roadPaint);
+    canvas.drawPath(
+      Path()
+        ..moveTo(-10, 120)
+        ..quadraticBezierTo(150, 100, 400, 160),
+      roadPaint,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(120, -10)
+        ..quadraticBezierTo(140, 160, 110, 340),
+      roadPaint,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(260, -10)
+        ..quadraticBezierTo(250, 180, 290, 340),
+      roadPaint,
+    );
 
     const center = Offset(195, 165);
     // Radial glow
@@ -638,7 +951,10 @@ class RadarBackgroundPainter extends CustomPainter {
       158,
       Paint()
         ..shader = RadialGradient(
-          colors: [AppColors.brand.withValues(alpha: 0.22), AppColors.brand.withValues(alpha: 0)],
+          colors: [
+            AppColors.brand.withValues(alpha: 0.22),
+            AppColors.brand.withValues(alpha: 0),
+          ],
         ).createShader(Rect.fromCircle(center: center, radius: 158)),
     );
 
@@ -651,7 +967,13 @@ class RadarBackgroundPainter extends CustomPainter {
     for (int i = 0; i < segments; i += 2) {
       final a1 = (i / segments) * 2 * math.pi;
       final a2 = ((i + 1) / segments) * 2 * math.pi;
-      canvas.drawArc(Rect.fromCircle(center: center, radius: 150), a1, a2 - a1, false, dashPaint);
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: 150),
+        a1,
+        a2 - a1,
+        false,
+        dashPaint,
+      );
     }
 
     // 500 m ring
@@ -665,7 +987,11 @@ class RadarBackgroundPainter extends CustomPainter {
     );
 
     // Inner ring
-    canvas.drawCircle(center, 50, Paint()..color = AppColors.brand.withValues(alpha: 0.1));
+    canvas.drawCircle(
+      center,
+      50,
+      Paint()..color = AppColors.brand.withValues(alpha: 0.1),
+    );
     canvas.drawCircle(
       center,
       50,
@@ -677,25 +1003,40 @@ class RadarBackgroundPainter extends CustomPainter {
 
     // Labels
     final tp1 = TextPainter(
-      text: const TextSpan(text: '1 km', style: TextStyle(fontSize: 10, color: AppColors.muted)),
+      text: const TextSpan(
+        text: '1 km',
+        style: TextStyle(fontSize: 10, color: AppColors.muted),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     tp1.paint(canvas, const Offset(300, 48));
 
     final tp2 = TextPainter(
-      text: const TextSpan(text: '500 m', style: TextStyle(fontSize: 10, color: AppColors.muted)),
+      text: const TextSpan(
+        text: '500 m',
+        style: TextStyle(fontSize: 10, color: AppColors.muted),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     tp2.paint(canvas, const Offset(270, 90));
 
     // Center building
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(179, 128, 32, 38), const Radius.circular(4)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(179, 128, 32, 38),
+        const Radius.circular(4),
+      ),
       Paint()..color = AppColors.esp,
     );
     for (int r = 0; r < 3; r++) {
-      canvas.drawRect(Rect.fromLTWH(185, 134.0 + r * 9, 5, 5), Paint()..color = const Color(0xFFFAF6F0));
-      canvas.drawRect(Rect.fromLTWH(200, 134.0 + r * 9, 5, 5), Paint()..color = const Color(0xFFFAF6F0));
+      canvas.drawRect(
+        Rect.fromLTWH(185, 134.0 + r * 9, 5, 5),
+        Paint()..color = const Color(0xFFFAF6F0),
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(200, 134.0 + r * 9, 5, 5),
+        Paint()..color = const Color(0xFFFAF6F0),
+      );
     }
 
     // Center user dot + continuous expanding sonar pulse & rotating sweep
@@ -748,5 +1089,6 @@ class RadarBackgroundPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant RadarBackgroundPainter oldDelegate) =>
-      oldDelegate.pulseProgress != pulseProgress || oldDelegate.isScanning != isScanning;
+      oldDelegate.pulseProgress != pulseProgress ||
+      oldDelegate.isScanning != isScanning;
 }

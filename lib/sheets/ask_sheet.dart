@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/models.dart';
+import '../services/time_slots.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -18,7 +19,9 @@ class AskSheet extends ConsumerStatefulWidget {
 
 class _AskSheetState extends ConsumerState<AskSheet> {
   late String _kind;
-  late String _slot;
+  final List<String> _slots = upcomingSlots();
+  late String _slot = _slots.first;
+  bool _sending = false;
   late final TextEditingController _noteCtrl;
 
   @override
@@ -26,8 +29,37 @@ class _AskSheetState extends ConsumerState<AskSheet> {
     super.initState();
     final state = ref.read(appProvider);
     _kind = state.selectedKind;
-    _slot = state.selectedSlot;
     _noteCtrl = TextEditingController();
+  }
+
+  static const _pickLabel = 'Pick a time…';
+
+  Future<void> _pickTime() async {
+    final slot = await pickSlot(context);
+    if (slot == null || !mounted) return;
+    setState(() {
+      if (!_slots.contains(slot)) _slots.add(slot);
+      _slot = slot;
+    });
+  }
+
+  /// Stays open until the request has really gone out.
+  Future<void> _send() async {
+    setState(() => _sending = true);
+    final sent = await ref
+        .read(appProvider.notifier)
+        .sendCoffeeRequest(
+          widget.person.id,
+          _kind,
+          _slot,
+          note: _noteCtrl.text,
+        );
+    if (!mounted) return;
+    if (sent) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _sending = false);
+    }
   }
 
   @override
@@ -80,7 +112,7 @@ class _AskSheetState extends ConsumerState<AskSheet> {
                         ),
                       ),
                       Text(
-                        '${p.role} · ${formatDist(p.dist)} away',
+                        '${p.role} · ${formatAway(p.dist)}',
                         style: const TextStyle(
                           fontSize: 13,
                           color: AppColors.muted,
@@ -173,10 +205,12 @@ class _AskSheetState extends ConsumerState<AskSheet> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: kTimeSlots.map((slot) {
+              children: [..._slots, _pickLabel].map((slot) {
                 final on = _slot == slot;
                 return GestureDetector(
-                  onTap: () => setState(() => _slot = slot),
+                  onTap: slot == _pickLabel
+                      ? _pickTime
+                      : () => setState(() => _slot = slot),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -242,20 +276,12 @@ class _AskSheetState extends ConsumerState<AskSheet> {
             ),
             const SizedBox(height: 16),
             BrewButton(
-              label: 'Send ${kindById(_kind).label.toLowerCase()} request',
+              label: _sending
+                  ? 'Sending…'
+                  : 'Send ${kindById(_kind).label.toLowerCase()} request',
               icon: Icons.send_rounded,
               fullWidth: true,
-              onTap: () {
-                ref
-                    .read(appProvider.notifier)
-                    .sendCoffeeRequest(
-                      p.id,
-                      _kind,
-                      _slot,
-                      note: _noteCtrl.text,
-                    );
-                Navigator.of(context).pop();
-              },
+              onTap: _sending ? null : _send,
             ),
           ],
         ),

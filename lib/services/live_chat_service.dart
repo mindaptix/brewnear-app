@@ -3,13 +3,20 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'api_client.dart';
 
 class LiveChatService {
+  static const events = [
+    'message:new',
+    'request:received',
+    'request:accepted',
+    'plan:rescheduled',
+  ];
+
   io.Socket? _socket;
   String? _token;
   bool get connected => _socket?.connected == true;
 
   void connect({
     required String token,
-    required void Function(Map<String, dynamic>) onMessage,
+    required void Function(String event, Map<String, dynamic> data) onEvent,
     required void Function() onReconnect,
   }) {
     if (_token == token && _socket != null) return;
@@ -25,9 +32,11 @@ class LiveChatService {
           .build(),
     );
     _socket = socket;
-    socket.on('message:new', (data) {
-      if (data is Map) onMessage(Map<String, dynamic>.from(data));
-    });
+    for (final event in events) {
+      socket.on(event, (data) {
+        if (data is Map) onEvent(event, Map<String, dynamic>.from(data));
+      });
+    }
     socket.onConnect((_) => onReconnect());
     socket.connect();
   }

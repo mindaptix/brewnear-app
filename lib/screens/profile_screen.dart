@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../models/models.dart';
 import '../services/share_helper.dart';
+import '../services/social_links.dart';
 import '../state/app_state.dart';
+import '../sheets/safety_actions.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/illustrations.dart';
@@ -40,7 +43,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _loadProfile() async {
     final minDelay = Future<void>.delayed(const Duration(milliseconds: 420));
-    final data = await ref.read(appProvider.notifier).fetchUserProfile(widget.person.id);
+    final data = await ref
+        .read(appProvider.notifier)
+        .fetchUserProfile(widget.person.id);
     await minDelay;
     if (!mounted) return;
     setState(() {
@@ -54,10 +59,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   static const _socMeta = {
-    'li': ['LinkedIn', Color(0xFF0A66C2), 'in', 'https://www.linkedin.com'],
-    'ig': ['Instagram', Color(0xFFD62976), 'IG', 'https://www.instagram.com'],
-    'fb': ['Facebook', Color(0xFF1877F2), 'f', 'https://www.facebook.com'],
-    'yt': ['YouTube', Color(0xFFE00000), '▶', 'https://www.youtube.com'],
+    'li': ['LinkedIn', Color(0xFF0A66C2), 'in'],
+    'ig': ['Instagram', Color(0xFFD62976), 'IG'],
+    'fb': ['Facebook', Color(0xFF1877F2), 'f'],
+    'yt': ['YouTube', Color(0xFFE00000), '▶'],
   };
 
   @override
@@ -71,9 +76,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final acc = state.accepted[p.id] == true;
     final sentKind = state.sent[p.id];
     final locked = !acc;
-    final sharedCount = _liveSharedCount ??
-        state.communities.where((c) => c.mem.contains(p.id) && state.joined[c.id] == true).length;
-    final commCount = _liveCommCount ?? state.communities.where((c) => c.mem.contains(p.id)).length;
+    final sharedCount =
+        _liveSharedCount ??
+        state.communities
+            .where((c) => c.mem.contains(p.id) && state.joined[c.id] == true)
+            .length;
+    final commCount =
+        _liveCommCount ??
+        state.communities.where((c) => c.mem.contains(p.id)).length;
     final sceneKey = ['sky', 'desk', 'cafe', 'stage', 'night'][p.b % 5];
 
     return Scaffold(
@@ -100,13 +110,65 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             children: [
                               AppIconButton(
                                 icon: Icons.chevron_left_rounded,
-                                backgroundColor: Colors.white.withValues(alpha: 0.85),
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.85,
+                                ),
                                 onTap: () => Navigator.of(context).pop(),
                               ),
-                              AppIconButton(
-                                icon: Icons.ios_share_rounded,
-                                backgroundColor: Colors.white.withValues(alpha: 0.85),
-                                onTap: () => ShareHelper.shareProfile(person: p),
+                              Row(
+                                children: [
+                                  AppIconButton(
+                                    icon: Icons.ios_share_rounded,
+                                    backgroundColor: Colors.white.withValues(
+                                      alpha: 0.85,
+                                    ),
+                                    onTap: () =>
+                                        ShareHelper.shareProfile(person: p),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.85,
+                                      ),
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: PopupMenuButton<String>(
+                                      tooltip: 'Safety options',
+                                      icon: const Icon(
+                                        Icons.more_horiz_rounded,
+                                      ),
+                                      onSelected: (action) async {
+                                        if (action == 'report') {
+                                          await showReportDialog(
+                                            context,
+                                            ref,
+                                            person: p,
+                                          );
+                                        } else if (await confirmBlock(
+                                              context,
+                                              ref,
+                                              p,
+                                            ) &&
+                                            context.mounted) {
+                                          Navigator.of(
+                                            context,
+                                          ).popUntil((route) => route.isFirst);
+                                        }
+                                      },
+                                      itemBuilder: (_) => const [
+                                        PopupMenuItem(
+                                          value: 'report',
+                                          child: Text('Report'),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'block',
+                                          child: Text('Block'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -145,15 +207,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ),
                           ),
                           const SizedBox(width: 6),
-                          const VerifiedBadge(size: 20),
+                          if (p.verified) const VerifiedBadge(size: 20),
                         ],
                       ),
                       const SizedBox(height: 2),
                       RichText(
                         text: TextSpan(
-                          style: const TextStyle(fontSize: 15, color: AppColors.ink2),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            color: AppColors.ink2,
+                          ),
                           children: [
-                            TextSpan(text: p.role, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+                            TextSpan(
+                              text: p.role,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.ink,
+                              ),
+                            ),
                             TextSpan(text: ' at ${p.co}'),
                           ],
                         ),
@@ -165,25 +236,41 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         children: [
                           if (p.open)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 6,
+                              ),
                               decoration: BoxDecoration(
                                 color: AppColors.okBg,
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: const Text(
                                 '● Open for coffee now',
-                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.ok),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.ok,
+                                ),
                               ),
                             ),
                           ...p.tags.map((t) {
                             return Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 6,
+                              ),
                               decoration: BoxDecoration(
                                 color: AppColors.surface,
                                 borderRadius: BorderRadius.circular(999),
                                 border: Border.all(color: AppColors.line),
                               ),
-                              child: Text(t, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                              child: Text(
+                                t,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             );
                           }),
                         ],
@@ -192,7 +279,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       // Dark distance card
                       Container(
                         margin: const EdgeInsets.only(top: 16),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.esp,
                           borderRadius: BorderRadius.circular(20),
@@ -206,7 +296,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 color: Colors.white.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(14),
                               ),
-                              child: const Icon(Icons.location_on_outlined, color: AppColors.brand, size: 22),
+                              child: const Icon(
+                                Icons.location_on_outlined,
+                                color: AppColors.brand,
+                                size: 22,
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -224,16 +318,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                             color: AppColors.brand,
                                           ),
                                         ),
-                                        const TextSpan(
-                                          text: '  from you',
-                                          style: TextStyle(fontSize: 14, color: Colors.white),
+                                        TextSpan(
+                                          text: p.dist < 0 ? '' : '  from you',
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            color: Colors.white,
+                                          ),
                                         ),
                                       ],
                                     ),
                                   ),
                                   Text(
-                                    '${state.currentLocationName ?? buildingByIndex(p.b).name}, floor ${p.fl} · ${formatWalk(p.dist)}',
-                                    style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.75)),
+                                    p.dist < 0
+                                        ? 'Set your location to see how far'
+                                        : 'About ${formatWalk(p.dist)}',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.75,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -241,14 +345,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             GestureDetector(
                               onTap: widget.onOpenMap,
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
                                 decoration: BoxDecoration(
                                   color: Colors.white.withValues(alpha: 0.12),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: const Text(
                                   'Map',
-                                  style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ),
@@ -261,6 +372,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       GridView.count(
                         crossAxisCount: 4,
                         shrinkWrap: true,
+                        padding: EdgeInsets.zero,
                         physics: const NeverScrollableScrollPhysics(),
                         crossAxisSpacing: 8,
                         childAspectRatio: 0.95,
@@ -269,37 +381,80 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           final title = e.value[0] as String;
                           final color = e.value[1] as Color;
                           final badge = e.value[2] as String;
-                          final url = e.value[3] as String;
+                          final url = socialUri(e.key, p.socialLinks[e.key]);
 
                           if (!linked) {
                             return Opacity(
                               opacity: 0.35,
-                              child: _socTile(const Color(0xFFCCCCCC), badge, const Text('Not linked', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
+                              child: _socTile(
+                                const Color(0xFFCCCCCC),
+                                badge,
+                                const Text(
+                                  'Not linked',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
                             );
                           }
-                          if (locked) {
+                          if (p.socialLinks.isEmpty) {
                             return Opacity(
                               opacity: 0.5,
-                              child: _socTile(color, badge, const Icon(Icons.lock_outline_rounded, size: 13)),
+                              child: _socTile(
+                                color,
+                                badge,
+                                const Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 13,
+                                ),
+                              ),
                             );
                           }
                           return GestureDetector(
-                            onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-                            child: _socTile(color, badge, Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
+                            onTap: url == null
+                                ? () => ref
+                                      .read(appProvider.notifier)
+                                      .showToast('This link does not work')
+                                : () => launchUrl(
+                                    url,
+                                    mode: LaunchMode.externalApplication,
+                                  ),
+                            child: _socTile(
+                              color,
+                              badge,
+                              Text(
+                                title,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           );
                         }).toList(),
                       ),
 
-                      if (locked) ...[
+                      if (locked &&
+                          p.socialLinks.isEmpty &&
+                          p.soc.containsValue(true)) ...[
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            const Icon(Icons.lock_outline_rounded, size: 14, color: AppColors.muted),
+                            const Icon(
+                              Icons.lock_outline_rounded,
+                              size: 14,
+                              color: AppColors.muted,
+                            ),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
                                 'Social profiles unlock after ${p.firstName} accepts your coffee',
-                                style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.muted,
+                                ),
                               ),
                             ),
                           ],
@@ -314,24 +469,56 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           const SizedBox(width: 8),
                           _statBox('$commCount', 'Communities'),
                           const SizedBox(width: 8),
-                          _statBox('${sharedCount > 0 ? sharedCount : 2}', 'In common'),
+                          _statBox('$sharedCount', 'In common'),
                         ],
                       ),
 
                       // About
                       const SizedBox(height: 20),
-                      const Text('About', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                      const Text(
+                        'About',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                       const SizedBox(height: 6),
-                      Text(p.bio, style: const TextStyle(fontSize: 14.5, height: 1.55, color: AppColors.ink2)),
+                      Text(
+                        p.bio,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          height: 1.55,
+                          color: AppColors.ink2,
+                        ),
+                      ),
 
                       // Experience
                       const SizedBox(height: 18),
-                      const Text('Experience', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                      const Text(
+                        'Experience',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                       const SizedBox(height: 6),
                       if (p.co.isNotEmpty)
-                        _xpRow(p.co[0], AppColors.brand, p.role, '${p.co} · Current'),
-                      ...p.past.where((x) => x.company.isNotEmpty)
-                          .map((x) => _xpRow(x.company[0], AppColors.muted, x.title, x.company)),
+                        _xpRow(
+                          p.co[0],
+                          AppColors.brand,
+                          p.role,
+                          '${p.co} · Current',
+                        ),
+                      ...p.past
+                          .where((x) => x.company.isNotEmpty)
+                          .map(
+                            (x) => _xpRow(
+                              x.company[0],
+                              AppColors.muted,
+                              x.title,
+                              x.company,
+                            ),
+                          ),
                     ],
                   ),
                 ),
@@ -350,7 +537,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [AppColors.canvas.withValues(alpha: 0), AppColors.canvas],
+                  colors: [
+                    AppColors.canvas.withValues(alpha: 0),
+                    AppColors.canvas,
+                  ],
                   stops: const [0.0, 0.35],
                 ),
               ),
@@ -364,19 +554,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         onTap: widget.onOpenChat,
                       )
                     : sentKind != null
-                        ? BrewButton(
-                            label: '${kindById(sentKind).label} request sent',
-                            icon: Icons.access_time_rounded,
-                            variant: BrewButtonVariant.ghost,
-                            fullWidth: true,
-                            onTap: null,
-                          )
-                        : BrewButton(
-                            label: 'Ask for coffee',
-                            icon: Icons.coffee_rounded,
-                            fullWidth: true,
-                            onTap: widget.onAsk,
-                          ),
+                    ? BrewButton(
+                        label: '${kindById(sentKind).label} request sent',
+                        icon: Icons.access_time_rounded,
+                        variant: BrewButtonVariant.ghost,
+                        fullWidth: true,
+                        onTap: null,
+                      )
+                    : BrewButton(
+                        label: 'Ask for coffee',
+                        icon: Icons.coffee_rounded,
+                        fullWidth: true,
+                        onTap: widget.onAsk,
+                      ),
               ),
             ),
           ),
@@ -399,9 +589,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           Container(
             width: 30,
             height: 30,
-            decoration: BoxDecoration(color: badgeColor, borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(
+              color: badgeColor,
+              borderRadius: BorderRadius.circular(10),
+            ),
             alignment: Alignment.center,
-            child: Text(badge, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+            child: Text(
+              badge,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+              ),
+            ),
           ),
           const SizedBox(height: 5),
           bottom,
@@ -421,8 +621,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         child: Column(
           children: [
-            Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-            Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+            Text(
+              value,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 11.5, color: AppColors.muted),
+            ),
           ],
         ),
       ),
@@ -440,17 +646,39 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           Container(
             width: 42,
             height: 42,
-            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(12),
+            ),
             alignment: Alignment.center,
-            child: Text(letter, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+            child: Text(
+              letter,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+              ),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-                Text(sub, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  sub,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.muted,
+                  ),
+                ),
               ],
             ),
           ),
@@ -468,7 +696,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           children: [
             Stack(
               children: [
-                const ShimmerBox(width: double.infinity, height: 230, borderRadius: 0),
+                const ShimmerBox(
+                  width: double.infinity,
+                  height: 230,
+                  borderRadius: 0,
+                ),
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -480,7 +712,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           backgroundColor: Colors.white.withValues(alpha: 0.85),
                           onTap: () => Navigator.of(context).pop(),
                         ),
-                        const ShimmerBox(width: 42, height: 42, borderRadius: 14),
+                        const ShimmerBox(
+                          width: 42,
+                          height: 42,
+                          borderRadius: 14,
+                        ),
                       ],
                     ),
                   ),
@@ -500,7 +736,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         color: AppColors.canvas,
                         shape: BoxShape.circle,
                       ),
-                      child: const ShimmerBox(width: 102, height: 102, borderRadius: 51),
+                      child: const ShimmerBox(
+                        width: 102,
+                        height: 102,
+                        borderRadius: 51,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     const ShimmerBox(width: 190, height: 26, borderRadius: 10),
@@ -517,7 +757,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    const ShimmerBox(width: double.infinity, height: 74, borderRadius: 20),
+                    const ShimmerBox(
+                      width: double.infinity,
+                      height: 74,
+                      borderRadius: 20,
+                    ),
                     const SizedBox(height: 14),
                     Row(
                       children: List.generate(
@@ -525,7 +769,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         (i) => Expanded(
                           child: Padding(
                             padding: EdgeInsets.only(right: i < 3 ? 8 : 0),
-                            child: const ShimmerBox(height: 76, borderRadius: 16),
+                            child: const ShimmerBox(
+                              height: 76,
+                              borderRadius: 16,
+                            ),
                           ),
                         ),
                       ),
@@ -537,7 +784,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         (i) => Expanded(
                           child: Padding(
                             padding: EdgeInsets.only(right: i < 2 ? 8 : 0),
-                            child: const ShimmerBox(height: 62, borderRadius: 16),
+                            child: const ShimmerBox(
+                              height: 62,
+                              borderRadius: 16,
+                            ),
                           ),
                         ),
                       ),
@@ -545,7 +795,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     const SizedBox(height: 20),
                     const ShimmerBox(width: 80, height: 18, borderRadius: 8),
                     const SizedBox(height: 10),
-                    const ShimmerBox(width: double.infinity, height: 14, borderRadius: 6),
+                    const ShimmerBox(
+                      width: double.infinity,
+                      height: 14,
+                      borderRadius: 6,
+                    ),
                     const SizedBox(height: 6),
                     const ShimmerBox(width: 260, height: 14, borderRadius: 6),
                   ],

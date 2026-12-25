@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../services/social_links.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -19,6 +21,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   late final TextEditingController _roleCtrl;
   late final TextEditingController _coCtrl;
   late final TextEditingController _bioCtrl;
+  late final Map<String, TextEditingController> _socialCtrls;
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final ImagePicker _picker = ImagePicker();
@@ -35,6 +38,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     _roleCtrl = TextEditingController(text: isEditing ? me.role : '');
     _coCtrl = TextEditingController(text: isEditing ? me.co : '');
     _bioCtrl = TextEditingController(text: isEditing ? me.bio : '');
+    _socialCtrls = {
+      'linkedin': TextEditingController(text: me.linkedin),
+      'instagram': TextEditingController(text: me.instagram),
+      'youtube': TextEditingController(text: me.youtube),
+      'facebook': TextEditingController(text: me.facebook),
+    };
   }
 
   @override
@@ -43,6 +52,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     _roleCtrl.dispose();
     _coCtrl.dispose();
     _bioCtrl.dispose();
+    for (final ctrl in _socialCtrls.values) {
+      ctrl.dispose();
+    }
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
@@ -50,7 +62,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   Future<void> _pickPhoto() async {
     try {
-      final file = await _picker.pickImage(source: ImageSource.gallery, maxWidth: 420, imageQuality: 82);
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 420,
+        imageQuality: 82,
+      );
       if (file != null) {
         ref.read(appProvider.notifier).updateProfilePhoto(file.path);
       }
@@ -67,24 +83,33 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   Future<void> _handleSubmit() async {
     setState(() => _submitted = true);
     if (!(_formKey.currentState?.validate() ?? false)) {
-      ref.read(appProvider.notifier).showToast('Please fill all required fields');
+      ref
+          .read(appProvider.notifier)
+          .showToast('Please check the marked fields');
       return;
     }
 
     final notifier = ref.read(appProvider.notifier);
-    notifier.updateProfileBasics(
-      name: _nameCtrl.text,
-      role: _roleCtrl.text,
-      co: _coCtrl.text,
-      bio: _bioCtrl.text,
-    );
-    if (ref.read(appProvider).onboarded) {
-      notifier.completeSetup();
-      return;
-    }
     setState(() => _saving = true);
     try {
-      await notifier.register(_emailCtrl.text, _passwordCtrl.text);
+      if (ref.read(appProvider).onboarded) {
+        await notifier.saveProfile({
+          'name': _nameCtrl.text,
+          'role': _roleCtrl.text,
+          'co': _coCtrl.text,
+          'bio': _bioCtrl.text,
+          for (final entry in _socialCtrls.entries) entry.key: entry.value.text,
+        });
+      } else {
+        await notifier.register(
+          email: _emailCtrl.text,
+          password: _passwordCtrl.text,
+          name: _nameCtrl.text,
+          role: _roleCtrl.text,
+          co: _coCtrl.text,
+          bio: _bioCtrl.text,
+        );
+      }
     } catch (error) {
       if (mounted) notifier.showToast(error.toString());
     } finally {
@@ -108,10 +133,17 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  AppIconButton(icon: Icons.chevron_left_rounded, onTap: notifier.backFromSetup),
+                  AppIconButton(
+                    icon: Icons.chevron_left_rounded,
+                    onTap: notifier.backFromSetup,
+                  ),
                   Text(
                     s.onboarded ? 'Edit profile' : 'Create profile',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.ink),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink,
+                    ),
                   ),
                   const SizedBox(width: 42),
                 ],
@@ -124,8 +156,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                 child: Form(
                   key: _formKey,
-                  autovalidateMode:
-                      _submitted ? AutovalidateMode.onUserInteraction : AutovalidateMode.disabled,
+                  autovalidateMode: _submitted
+                      ? AutovalidateMode.onUserInteraction
+                      : AutovalidateMode.disabled,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -140,8 +173,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'All fields are required so people nearby know who they are meeting.',
-                        style: TextStyle(fontSize: 14.5, color: AppColors.muted),
+                        'Fields marked * are required so people nearby know who they are meeting.',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          color: AppColors.muted,
+                        ),
                       ),
                       const SizedBox(height: 20),
                       Center(
@@ -160,9 +196,16 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                                   decoration: BoxDecoration(
                                     color: AppColors.brand,
                                     shape: BoxShape.circle,
-                                    border: Border.all(color: AppColors.canvas, width: 3),
+                                    border: Border.all(
+                                      color: AppColors.canvas,
+                                      width: 3,
+                                    ),
                                   ),
-                                  child: const Icon(Icons.image_outlined, size: 16, color: Colors.white),
+                                  child: const Icon(
+                                    Icons.image_outlined,
+                                    size: 16,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
                             ],
@@ -170,9 +213,17 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                         ),
                       ),
                       _fieldLabel('Full name'),
-                      _textField(_nameCtrl, 'Enter your full name', 'Full name'),
+                      _textField(
+                        _nameCtrl,
+                        'Enter your full name',
+                        'Full name',
+                      ),
                       _fieldLabel('Designation'),
-                      _textField(_roleCtrl, 'e.g. Product Manager, Founder', 'Designation'),
+                      _textField(
+                        _roleCtrl,
+                        'e.g. Product Manager, Founder',
+                        'Designation',
+                      ),
                       _fieldLabel('Company'),
                       _textField(_coCtrl, 'Enter your company name', 'Company'),
                       _fieldLabel('About'),
@@ -182,24 +233,69 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                         maxLength: 240,
                         validator: (v) => _required(v, 'About'),
                         style: const TextStyle(fontSize: 15.5, height: 1.4),
-                        decoration: _inputDecoration('Tell people nearby what you work on or like to chat about…'),
+                        decoration: _inputDecoration(
+                          'Tell people nearby what you work on or like to chat about…',
+                        ),
                       ),
+                      if (s.onboarded) ...[
+                        const SizedBox(height: 22),
+                        const Text(
+                          'Social links',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const Text(
+                          'Optional. Add a username or a profile link.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                        for (final (key, network, label) in const [
+                          ('linkedin', 'li', 'LinkedIn'),
+                          ('instagram', 'ig', 'Instagram'),
+                          ('youtube', 'yt', 'YouTube'),
+                          ('facebook', 'fb', 'Facebook'),
+                        ]) ...[
+                          _fieldLabel(label, required: false),
+                          TextFormField(
+                            controller: _socialCtrls[key],
+                            autocorrect: false,
+                            maxLength: 200,
+                            validator: (value) =>
+                                (value ?? '').trim().isEmpty ||
+                                    socialUri(network, value) != null
+                                ? null
+                                : 'Enter your $label username or link',
+                            decoration: _inputDecoration(
+                              '$label username or link',
+                            ).copyWith(counterText: ''),
+                          ),
+                        ],
+                      ],
                       if (!s.onboarded) ...[
                         _fieldLabel('Email'),
                         TextFormField(
                           controller: _emailCtrl,
                           keyboardType: TextInputType.emailAddress,
-                          validator: (value) => value != null &&
-                              RegExp(r'^[^@ ]+@[^@ ]+\.[^@ ]+$').hasMatch(value.trim())
-                              ? null : 'Enter a valid email',
+                          validator: (value) =>
+                              value != null &&
+                                  RegExp(r'^[^@ ]+@[^@ ]+\.[^@ ]+$')
+                                      .hasMatch(value.trim())
+                              ? null
+                              : 'Enter a valid email',
                           decoration: _inputDecoration('you@example.com'),
                         ),
                         _fieldLabel('Password'),
                         TextFormField(
                           controller: _passwordCtrl,
                           obscureText: true,
-                          validator: (value) => value != null && value.length >= 6
-                              ? null : 'Use at least 6 characters',
+                          validator: (value) =>
+                              value != null && value.length >= 6
+                              ? null
+                              : 'Use at least 6 characters',
                           decoration: _inputDecoration('At least 6 characters'),
                         ),
                       ],
@@ -213,7 +309,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 22),
               child: BrewButton(
-                label: s.onboarded ? 'Save profile' : 'Start exploring',
+                label: _saving
+                    ? 'Please wait…'
+                    : (s.onboarded ? 'Save profile' : 'Start exploring'),
                 icon: Icons.arrow_forward_rounded,
                 iconAfter: true,
                 fullWidth: true,
@@ -226,15 +324,23 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     );
   }
 
-  Widget _fieldLabel(String label) {
+  Widget _fieldLabel(String label, {bool required = true}) {
     return Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 6),
       child: RichText(
         text: TextSpan(
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink2),
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: AppColors.ink2,
+          ),
           children: [
             TextSpan(text: label),
-            const TextSpan(text: ' *', style: TextStyle(color: Color(0xFFDD3333))),
+            if (required)
+              const TextSpan(
+                text: ' *',
+                style: TextStyle(color: Color(0xFFDD3333)),
+              ),
           ],
         ),
       ),

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +19,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/post_detail_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/requests_screen.dart';
+import 'screens/saved_posts_screen.dart';
 import 'screens/setup_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/splash_screen.dart';
@@ -30,7 +34,14 @@ import 'widgets/common_widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (error) {
+    // Only push notifications need Firebase; the rest of the app must open.
+    debugPrint('Firebase did not start: $error');
+  }
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -49,21 +60,50 @@ class BrewNearApp extends ConsumerStatefulWidget {
 
 class _BrewNearAppState extends ConsumerState<BrewNearApp> {
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
+  late final AppLifecycleListener _lifecycle;
+  StreamSubscription<Uri>? _links;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final notifier = ref.read(appProvider.notifier);
-      notifier.onOpenMatchFromNotif = (pid) {
-        final p = personById(pid);
-        if (p != null) _openMatch(p);
-      };
+      void closeScreens() =>
+          _navKey.currentState?.popUntil((route) => route.isFirst);
+      notifier.onSessionEnded = closeScreens;
       notifier.onOpenChatFromNotif = (pid) {
         final p = personById(pid);
-        if (p != null) _openChat(p);
+        if (p == null || ref.read(appProvider).activeChatPersonId == pid) {
+          return;
+        }
+        closeScreens();
+        _openChat(p);
       };
+      notifier.onOpenPostFromLink = _openPost;
+      notifier.onOpenPersonFromLink = _openPerson;
+      _links = AppLinks().uriLinkStream.listen(
+        notifier.openLink,
+        onError: (_) {},
+      );
     });
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.read(appProvider.notifier).resume(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _links?.cancel();
+    super.dispose();
+  }
+
+  void _openSaved() {
+    _navKey.currentState?.push(
+      MaterialPageRoute(
+        builder: (_) => SavedPostsScreen(onOpenPost: _openPost),
+      ),
+    );
   }
 
   void _openPerson(Person p) {
@@ -211,6 +251,12 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
       backgroundColor: Colors.transparent,
       builder: (_) => const NotificationSheet(),
     );
+    ref.read(appProvider.notifier).registerPush();
+    if (!mounted) return;
+    final state = ref.read(appProvider);
+    if (state.route == AppRoute.main && !state.hasLocation) {
+      _openLocationPrompt();
+    }
   }
 
   @override
@@ -252,6 +298,7 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
           onOpenCommunities: _openCommunities,
           onOpenCommunity: _openCommunityDetail,
           onOpenPrivacy: _openPrivacy,
+          onOpenSaved: _openSaved,
           onOpenComposer: _openComposer,
           onOpenComments: _openComments,
           onOpenPost: _openPost,
@@ -305,6 +352,7 @@ class _MainShell extends ConsumerWidget {
   final VoidCallback onOpenCommunities;
   final ValueChanged<Community> onOpenCommunity;
   final VoidCallback onOpenPrivacy;
+  final VoidCallback onOpenSaved;
   final VoidCallback onOpenComposer;
   final ValueChanged<PostItem> onOpenComments;
   final ValueChanged<PostItem> onOpenPost;
@@ -319,6 +367,7 @@ class _MainShell extends ConsumerWidget {
     required this.onOpenCommunities,
     required this.onOpenCommunity,
     required this.onOpenPrivacy,
+    required this.onOpenSaved,
     required this.onOpenComposer,
     required this.onOpenComments,
     required this.onOpenPost,
@@ -334,28 +383,57 @@ class _MainShell extends ConsumerWidget {
       backgroundColor: AppColors.canvas,
       body: SafeArea(
         bottom: false,
-        child: IndexedStack(
-          index: state.mainTab,
+        child: Column(
           children: [
-            HomeScreen(
-              onOpenPerson: onOpenPerson,
-              onAskPerson: onAskPerson,
-              onOpenChat: onOpenChat,
-              onOpenCommunity: onOpenCommunity,
-              onOpenCommunities: onOpenCommunities,
-              onOpenComposer: onOpenComposer,
-              onOpenComments: onOpenComments,
-              onOpenPost: onOpenPost,
-              onOpenLocation: onOpenLocation,
+            if (state.offline)
+              Material(
+                color: AppColors.esp,
+                child: InkWell(
+                  onTap: notifier.resume,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Center(
+                      child: Text(
+                        'Connection problem. Retrying… Tap to try now',
+                        style: TextStyle(color: Colors.white, fontSize: 12.5),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Expanded(
+              child: IndexedStack(
+                index: state.mainTab,
+                children: [
+                  HomeScreen(
+                    onOpenPerson: onOpenPerson,
+                    onAskPerson: onAskPerson,
+                    onOpenChat: onOpenChat,
+                    onOpenCommunity: onOpenCommunity,
+                    onOpenCommunities: onOpenCommunities,
+                    onOpenComposer: onOpenComposer,
+                    onOpenComments: onOpenComments,
+                    onOpenPost: onOpenPost,
+                    onOpenLocation: onOpenLocation,
+                  ),
+                  NearbyScreen(
+                    onOpenPerson: onOpenPerson,
+                    onAskPerson: onAskPerson,
+                    onOpenLocation: onOpenLocation,
+                  ),
+                  RequestsScreen(
+                    onOpenPerson: onOpenPerson,
+                    onOpenMatch: onOpenMatch,
+                    onOpenChat: onOpenChat,
+                    onOpenInbox: onOpenInbox,
+                  ),
+                  MeScreen(
+                    onOpenPrivacy: onOpenPrivacy,
+                    onOpenSaved: onOpenSaved,
+                  ),
+                ],
+              ),
             ),
-            NearbyScreen(onOpenPerson: onOpenPerson, onAskPerson: onAskPerson),
-            RequestsScreen(
-              onOpenPerson: onOpenPerson,
-              onOpenMatch: onOpenMatch,
-              onOpenChat: onOpenChat,
-              onOpenInbox: onOpenInbox,
-            ),
-            MeScreen(onOpenPrivacy: onOpenPrivacy),
           ],
         ),
       ),

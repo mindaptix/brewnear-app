@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/live_chat_service.dart';
+import '../services/push_service.dart';
 
 enum AppRoute { splash, onboard, setup, signIn, main }
 
@@ -21,14 +22,11 @@ class AppState {
 
   final UserProfile me;
   final bool onboarded;
-  final bool gotIn;
-  final bool refreshed;
   final bool showHomeSkeleton;
   final bool isRefreshingFeed;
 
   // Onboarding & setup steps
   final int obSlide;
-  final int setupStep;
 
   // Nearby filter & live discovery
   final String roleFilter;
@@ -41,7 +39,6 @@ class AppState {
   // Requests & Match
   final String reqTab; // 'in' or 'out'
   final String selectedKind;
-  final String selectedSlot;
   final Map<String, String> sent; // personId -> kind
   final Map<String, List<String>> outNotes; // personId -> [kind, slot, note]
   final Map<String, String> inReq; // personId -> 'wait'|'ok'|'no'
@@ -57,14 +54,16 @@ class AppState {
   // Feed, Likes, Comments, Communities
   final List<PostItem> userPosts;
   final Map<String, bool> liked;
+  final Map<String, bool> saved;
   final Map<String, List<CommentItem>> comments;
   final Map<String, bool> joined;
+  final List<BlockedPerson> blocked;
 
   // Chat & Inbox
   final Map<String, List<ChatMessage>> chat;
   final Map<String, bool> unread;
+  final Map<String, bool> online;
   final String? activeChatPersonId;
-  final bool isTyping;
 
   // Privacy & Settings
   final bool visibleOnRadar;
@@ -76,6 +75,12 @@ class AppState {
   final double? longitude;
   final bool locationPromptedThisSession;
 
+  /// True while the last sync did not fully succeed.
+  final bool offline;
+
+  /// Whether the server can send reset and verification codes.
+  final bool emailEnabled;
+
   // UI Overlays
   final AppNotificationData? currentNotification;
   final String? currentToast;
@@ -85,21 +90,17 @@ class AppState {
     this.mainTab = 0,
     UserProfile? me,
     this.onboarded = false,
-    this.gotIn = false,
-    this.refreshed = false,
     this.showHomeSkeleton = false,
     this.isRefreshingFeed = false,
     this.obSlide = 0,
-    this.setupStep = 0,
     this.roleFilter = 'All',
-    this.nearbyRadiusMeters = 10,
+    this.nearbyRadiusMeters = 500,
     this.nearbyPeople = const [],
     this.communities = const [],
     this.isScanningNearby = false,
     this.nearbyError,
     this.reqTab = 'in',
     this.selectedKind = 'coffee',
-    this.selectedSlot = 'Today 6:00 PM',
     this.sent = const {},
     this.outNotes = const {},
     this.inReq = const {},
@@ -111,18 +112,22 @@ class AppState {
     this.matchKind = const [],
     this.userPosts = const [],
     this.liked = const {},
+    this.saved = const {},
     this.comments = const {},
     this.joined = const {},
+    this.blocked = const [],
     Map<String, List<ChatMessage>>? chat,
     this.unread = const {},
+    this.online = const {},
     this.activeChatPersonId,
-    this.isTyping = false,
     this.visibleOnRadar = true,
     this.socShowOnlyAfterCoffee = true,
     this.currentLocationName,
     this.latitude,
     this.longitude,
     this.locationPromptedThisSession = false,
+    this.offline = false,
+    this.emailEnabled = false,
     this.currentNotification,
     this.currentToast,
   }) : me = me ?? UserProfile(),
@@ -133,22 +138,20 @@ class AppState {
   int get pendingReceivedCount => inReq.values.where((v) => v == 'wait').length;
   int get unreadChatsCount => unread.length;
   List<PostItem> get allPosts => userPosts;
+  bool get hasLocation => latitude != null && longitude != null;
   String get activeLocationName =>
       (currentLocationName != null && currentLocationName!.isNotEmpty)
       ? currentLocationName!
-      : buildingByIndex(me.buildingIndex).name;
+      : (hasLocation ? 'your area' : 'Location not set');
 
   AppState copyWith({
     AppRoute? route,
     int? mainTab,
     UserProfile? me,
     bool? onboarded,
-    bool? gotIn,
-    bool? refreshed,
     bool? showHomeSkeleton,
     bool? isRefreshingFeed,
     int? obSlide,
-    int? setupStep,
     String? roleFilter,
     int? nearbyRadiusMeters,
     List<Person>? nearbyPeople,
@@ -157,7 +160,6 @@ class AppState {
     Object? nearbyError = _unset,
     String? reqTab,
     String? selectedKind,
-    String? selectedSlot,
     Map<String, String>? sent,
     Map<String, List<String>>? outNotes,
     Map<String, String>? inReq,
@@ -169,18 +171,22 @@ class AppState {
     List<String>? matchKind,
     List<PostItem>? userPosts,
     Map<String, bool>? liked,
+    Map<String, bool>? saved,
     Map<String, List<CommentItem>>? comments,
     Map<String, bool>? joined,
+    List<BlockedPerson>? blocked,
     Map<String, List<ChatMessage>>? chat,
     Map<String, bool>? unread,
+    Map<String, bool>? online,
     Object? activeChatPersonId = _unset,
-    bool? isTyping,
     bool? visibleOnRadar,
     bool? socShowOnlyAfterCoffee,
     Object? currentLocationName = _unset,
     Object? latitude = _unset,
     Object? longitude = _unset,
     bool? locationPromptedThisSession,
+    bool? offline,
+    bool? emailEnabled,
     Object? currentNotification = _unset,
     Object? currentToast = _unset,
   }) {
@@ -189,12 +195,9 @@ class AppState {
       mainTab: mainTab ?? this.mainTab,
       me: me ?? this.me,
       onboarded: onboarded ?? this.onboarded,
-      gotIn: gotIn ?? this.gotIn,
-      refreshed: refreshed ?? this.refreshed,
       showHomeSkeleton: showHomeSkeleton ?? this.showHomeSkeleton,
       isRefreshingFeed: isRefreshingFeed ?? this.isRefreshingFeed,
       obSlide: obSlide ?? this.obSlide,
-      setupStep: setupStep ?? this.setupStep,
       roleFilter: roleFilter ?? this.roleFilter,
       nearbyRadiusMeters: nearbyRadiusMeters ?? this.nearbyRadiusMeters,
       nearbyPeople: nearbyPeople ?? this.nearbyPeople,
@@ -205,7 +208,6 @@ class AppState {
           : nearbyError as String?,
       reqTab: reqTab ?? this.reqTab,
       selectedKind: selectedKind ?? this.selectedKind,
-      selectedSlot: selectedSlot ?? this.selectedSlot,
       sent: sent ?? this.sent,
       outNotes: outNotes ?? this.outNotes,
       inReq: inReq ?? this.inReq,
@@ -217,14 +219,16 @@ class AppState {
       matchKind: matchKind ?? this.matchKind,
       userPosts: userPosts ?? this.userPosts,
       liked: liked ?? this.liked,
+      saved: saved ?? this.saved,
       comments: comments ?? this.comments,
       joined: joined ?? this.joined,
+      blocked: blocked ?? this.blocked,
       chat: chat ?? this.chat,
       unread: unread ?? this.unread,
+      online: online ?? this.online,
       activeChatPersonId: identical(activeChatPersonId, _unset)
           ? this.activeChatPersonId
           : activeChatPersonId as String?,
-      isTyping: isTyping ?? this.isTyping,
       visibleOnRadar: visibleOnRadar ?? this.visibleOnRadar,
       socShowOnlyAfterCoffee:
           socShowOnlyAfterCoffee ?? this.socShowOnlyAfterCoffee,
@@ -239,6 +243,8 @@ class AppState {
           : longitude as double?,
       locationPromptedThisSession:
           locationPromptedThisSession ?? this.locationPromptedThisSession,
+      offline: offline ?? this.offline,
+      emailEnabled: emailEnabled ?? this.emailEnabled,
       currentNotification: identical(currentNotification, _unset)
           ? this.currentNotification
           : currentNotification as AppNotificationData?,
@@ -252,42 +258,61 @@ class AppState {
 class AppNotifier extends Notifier<AppState> {
   static const String _storageKey = 'brewnear-live-1';
   static const String _tokenKey = 'brewnear-auth-token';
+  static const List<int> _retrySeconds = [3, 10, 30, 60];
 
   Timer? _notifTimer;
   Timer? _toastTimer;
   Timer? _chatPollTimer;
+  Timer? _retryTimer;
+  int _retryCount = 0;
   int _nearbyScanGeneration = 0;
-  final ApiClient _api = ApiClient();
+
+  /// Changes at every sign-in and sign-out, so late answers are dropped.
+  int _session = 0;
+  Future<bool>? _activeSync;
+  late ApiClient _api;
   final LiveChatService _liveChat = LiveChatService();
-  bool _backendOnline = false;
+  final PushService _push = PushService();
   bool _disposed = false;
 
-  // Navigation callbacks for notification taps
-  void Function(String personId)? onOpenMatchFromNotif;
+  /// True while a saved sign-in exists, whether or not the network works.
+  bool _signedIn = false;
+
+  /// Something to open once the data for it has loaded.
+  VoidCallback? _afterSync;
+
+  // Navigation callbacks for notification taps and shared links
   void Function(String personId)? onOpenChatFromNotif;
-  VoidCallback? onOpenRequestsFromNotif;
+  void Function(PostItem post)? onOpenPostFromLink;
+  void Function(Person person)? onOpenPersonFromLink;
+
+  bool get signedIn => _signedIn;
 
   @override
   AppState build() {
     _disposed = false;
+    _api = ref.read(apiClientProvider);
     ref.onDispose(() {
       _disposed = true;
       _notifTimer?.cancel();
       _toastTimer?.cancel();
       _chatPollTimer?.cancel();
+      _retryTimer?.cancel();
       _liveChat.disconnect();
+      _push.dispose();
     });
     Future.microtask(init);
     return AppState();
   }
 
   Future<void> init() async {
-    unawaited(_loadBuildings());
+    unawaited(_loadConfig());
     try {
       final prefs = await SharedPreferences.getInstance();
       if (_disposed) return;
       if (prefs.getString(_tokenKey)?.isNotEmpty != true) {
         await prefs.remove(_storageKey);
+        unawaited(_loadBuildings());
         return;
       }
       final raw = prefs.getString(_storageKey);
@@ -298,46 +323,21 @@ class AppNotifier extends Notifier<AppState> {
               ? UserProfile.fromJson(data['me'] as Map<String, dynamic>)
               : null,
           onboarded: data['onboarded'] as bool?,
-          gotIn: data['gotIn'] as bool?,
-          refreshed: data['refreshed'] as bool?,
           visibleOnRadar: data['visible'] as bool?,
           currentLocationName: data['locationName'],
           latitude: data['latitude'],
           longitude: data['longitude'],
           socShowOnlyAfterCoffee: data['socShow'] as bool?,
-          sent: data['sent'] is Map
-              ? Map<String, String>.from(data['sent'] as Map)
-              : null,
-          outNotes: data['outNotes'] is Map
-              ? (data['outNotes'] as Map).map(
-                  (k, v) => MapEntry(k as String, List<String>.from(v as List)),
-                )
-              : null,
-          inReq: data['inReq'] is Map
-              ? Map<String, String>.from(data['inReq'] as Map)
-              : null,
-          inNotes: data['inNotes'] is Map
-              ? (data['inNotes'] as Map).map(
-                  (k, v) => MapEntry(k as String, List<String>.from(v as List)),
-                )
-              : null,
-          accepted: data['accepted'] is Map
-              ? Map<String, bool>.from(data['accepted'] as Map)
-              : null,
-          liked: data['liked'] is Map
-              ? Map<String, bool>.from(data['liked'] as Map)
-              : null,
-          joined: data['joined'] is Map
-              ? Map<String, bool>.from(data['joined'] as Map)
-              : null,
-          unread: data['unread'] is Map
-              ? Map<String, bool>.from(data['unread'] as Map)
-              : null,
-          plans: data['plans'] is Map
-              ? (data['plans'] as Map).map(
-                  (k, v) => MapEntry(k as String, List<String>.from(v as List)),
-                )
-              : null,
+          sent: _stringMap(data['sent']),
+          outNotes: _listMap(data['outNotes']),
+          inReq: _stringMap(data['inReq']),
+          inNotes: _listMap(data['inNotes']),
+          accepted: _boolMap(data['accepted']),
+          liked: _boolMap(data['liked']),
+          saved: _boolMap(data['saved']),
+          joined: _boolMap(data['joined']),
+          unread: _boolMap(data['unread']),
+          plans: _listMap(data['plans']),
           userPosts: data['posts'] is List
               ? (data['posts'] as List)
                     .map((e) => PostItem.fromJson(e as Map<String, dynamic>))
@@ -374,7 +374,32 @@ class AppNotifier extends Notifier<AppState> {
     } catch (_) {
       // Ignore corrupted state and use defaults
     }
-    unawaited(_syncFromBackend());
+    if (_disposed) return;
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString(_tokenKey);
+    if (_disposed || token == null || token.isEmpty) return;
+    _startSession(token);
+    unawaited(sync());
+  }
+
+  static Map<String, String>? _stringMap(Object? raw) =>
+      raw is Map ? Map<String, String>.from(raw) : null;
+
+  static Map<String, bool>? _boolMap(Object? raw) =>
+      raw is Map ? Map<String, bool>.from(raw) : null;
+
+  static Map<String, List<String>>? _listMap(Object? raw) => raw is Map
+      ? raw.map((k, v) => MapEntry(k as String, List<String>.from(v as List)))
+      : null;
+
+  Future<void> _loadConfig() async {
+    try {
+      final config = await _api.getConfig();
+      if (_disposed) return;
+      state = state.copyWith(emailEnabled: config['emailEnabled'] == true);
+    } catch (_) {
+      // Email features stay hidden until the server says they work.
+    }
   }
 
   Future<void> _loadBuildings() async {
@@ -398,180 +423,294 @@ class AppNotifier extends Notifier<AppState> {
     }
   }
 
-  Future<void> _syncFromBackend() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final savedToken = prefs.getString(_tokenKey);
-      if (savedToken == null || savedToken.isEmpty) return;
-      _api.token = savedToken;
-      _liveChat.connect(
-        token: savedToken,
-        onMessage: _onLiveMessage,
-        onReconnect: () {
-          final personId = state.activeChatPersonId;
-          if (personId != null) unawaited(_loadChat(personId));
-        },
-      );
-      if (_disposed) return;
-      _backendOnline = true;
-      await _loadBuildings();
+  void _startSession(String token) {
+    _session++;
+    _signedIn = true;
+    _api.token = token;
+    _liveChat.connect(
+      token: token,
+      onEvent: _onLiveEvent,
+      onReconnect: () {
+        final personId = state.activeChatPersonId;
+        if (personId != null) unawaited(_loadChat(personId));
+      },
+    );
+    unawaited(_push.start(_api, onOpen: _onPushOpened));
+  }
 
-      final results = await Future.wait([
-        _api.getMe(),
-        _api.getRequests(),
-        _api.getUpcomingPlans(),
-        _api.getPosts(),
-        _api.getCommunities(),
+  /// Drops everything about the signed-in person from memory and disk.
+  Future<void> _endSession() async {
+    _session++;
+    _signedIn = false;
+    _activeSync = null;
+    _afterSync = null;
+    _retryCount = 0;
+    _retryTimer?.cancel();
+    _chatPollTimer?.cancel();
+    _notifTimer?.cancel();
+    _toastTimer?.cancel();
+    _liveChat.disconnect();
+    _api.token = null;
+    clearLivePeople();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_tokenKey);
+    await prefs.remove(_storageKey);
+  }
+
+  AppState _freshState(AppRoute route) => AppState(
+    route: route,
+    emailEnabled: state.emailEnabled,
+    locationPromptedThisSession: false,
+  );
+
+  Future<void> _sessionExpired() async {
+    if (!_signedIn) return;
+    await _endSession();
+    if (_disposed) return;
+    onSessionEnded?.call();
+    state = _freshState(AppRoute.signIn);
+    showToast('Please sign in again');
+  }
+
+  /// Closes any open screens when the person is signed out.
+  VoidCallback? onSessionEnded;
+
+  /// Registers push again, for example after the permission was given.
+  void registerPush() {
+    if (_signedIn) unawaited(_push.start(_api, onOpen: _onPushOpened));
+  }
+
+  /// Loads everything from the server. Parts that fail keep their old data,
+  /// and the sync runs again by itself until it succeeds.
+  Future<bool> sync() => _activeSync ??= _runSync().whenComplete(() {
+    _activeSync = null;
+  });
+
+  Future<bool> _runSync() async {
+    if (!_signedIn) return false;
+    final session = _session;
+    _retryTimer?.cancel();
+    var complete = true;
+    var expired = false;
+
+    Future<Map<String, dynamic>?> part(
+      Future<Map<String, dynamic>> request,
+    ) async {
+      try {
+        return await request;
+      } catch (error) {
+        complete = false;
+        if (error is ApiException && error.statusCode == 401) expired = true;
+        return null;
+      }
+    }
+
+    unawaited(_loadBuildings());
+    final results = await Future.wait([
+      part(_api.getMe()),
+      part(_api.getRequests()),
+      part(_api.getUpcomingPlans()),
+      part(_api.getPosts()),
+      part(_api.getCommunities()),
+      part(
         _api.getNearby(
           lat: state.latitude,
           lng: state.longitude,
           radiusMeters: state.nearbyRadiusMeters,
         ),
-        _api.getChats(),
-      ]);
-      if (_disposed) return;
+      ),
+      part(_api.getChats()),
+    ]);
+    if (_disposed || session != _session) return false;
+    if (expired) {
+      await _sessionExpired();
+      return false;
+    }
 
-      final meData = results[0];
-      final reqData = results[1];
-      final plansData = results[2];
-      final postsData = results[3];
-      final commData = results[4];
-      final nearbyData = results[5];
-      final chatsData = results[6];
-
-      for (final group in [
-        reqData['incoming'],
-        reqData['outgoing'],
-        plansData['plans'],
-      ]) {
-        for (final raw in (group as List? ?? const [])) {
-          final entry = raw as Map<String, dynamic>;
-          final person = entry['person'];
-          if (person is Map<String, dynamic>) {
-            setLivePeople([Person.fromJson(person)]);
-          }
-        }
+    final [me, requests, plans, posts, communities, nearby, chats] = results;
+    try {
+      if (me != null) _applyMe(me);
+      if (requests != null) _applyRequests(requests);
+      if (plans != null) _applyPlans(plans);
+      if (posts != null) _applyPosts(posts);
+      if (communities != null) _applyCommunities(communities);
+      if (nearby != null) {
+        state = state.copyWith(
+          nearbyPeople: _people(nearby['people']),
+          nearbyError: null,
+        );
       }
+      if (chats != null) _applyChats(chats);
+    } catch (_) {
+      complete = false;
+    }
 
-      final nextMe = UserProfile.fromJson(meData);
-      final nextInReq = <String, String>{};
-      final nextInNotes = <String, List<String>>{};
-      for (final r in (reqData['incoming'] as List? ?? const [])) {
-        final m = r as Map<String, dynamic>;
-        final pid = m['personId'] as String;
-        nextInReq[pid] = m['status'] as String? ?? 'wait';
-        nextInNotes[pid] = [
-          m['kind'] as String? ?? 'coffee',
-          m['slot'] as String? ?? 'Today 6:00 PM',
-          m['note'] as String? ?? '',
-        ];
+    state = state.copyWith(offline: !complete);
+    unawaited(_save());
+    if (complete) {
+      _retryCount = 0;
+      final open = _afterSync;
+      _afterSync = null;
+      open?.call();
+    } else {
+      final wait =
+          _retrySeconds[_retryCount.clamp(0, _retrySeconds.length - 1)];
+      _retryCount++;
+      _retryTimer = Timer(Duration(seconds: wait), () => unawaited(sync()));
+    }
+    return complete;
+  }
+
+  /// Called when the app comes back to the front.
+  void resume() {
+    if (!_signedIn) {
+      unawaited(_loadConfig());
+      return;
+    }
+    _retryCount = 0;
+    unawaited(sync());
+  }
+
+  List<Person> _people(Object? raw) {
+    final people = (raw as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(Person.fromJson)
+        .toList();
+    setLivePeople(people);
+    return people;
+  }
+
+  void _applyMe(Map<String, dynamic> data) {
+    state = state.copyWith(
+      me: UserProfile.fromJson(data),
+      onboarded: true,
+      visibleOnRadar: data['visibleOnRadar'] as bool?,
+      socShowOnlyAfterCoffee: data['socShowOnlyAfterCoffee'] as bool?,
+      currentLocationName: data['currentLocationName'],
+      latitude: (data['latitude'] as num?)?.toDouble(),
+      longitude: (data['longitude'] as num?)?.toDouble(),
+    );
+  }
+
+  static List<String> _noteOf(Map<String, dynamic> m) => [
+    m['kind'] as String? ?? 'coffee',
+    m['slot'] as String? ?? '',
+    m['note'] as String? ?? '',
+  ];
+
+  void _applyRequests(Map<String, dynamic> data) {
+    final inReq = <String, String>{};
+    final inNotes = <String, List<String>>{};
+    final sent = <String, String>{};
+    final outNotes = <String, List<String>>{};
+    for (final m
+        in (data['incoming'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()) {
+      _people([m['person']]);
+      final pid = m['personId'] as String;
+      inReq[pid] = m['status'] as String? ?? 'wait';
+      inNotes[pid] = _noteOf(m);
+    }
+    for (final m
+        in (data['outgoing'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()) {
+      _people([m['person']]);
+      final pid = m['personId'] as String;
+      sent[pid] = m['kind'] as String? ?? 'coffee';
+      outNotes[pid] = _noteOf(m);
+    }
+    state = state.copyWith(
+      inReq: inReq,
+      inNotes: inNotes,
+      sent: sent,
+      outNotes: outNotes,
+    );
+  }
+
+  void _applyPlans(Map<String, dynamic> data) {
+    final accepted = <String, bool>{};
+    final plans = <String, List<String>>{};
+    final places = <String, String>{};
+    for (final m
+        in (data['plans'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()) {
+      _people([m['person']]);
+      final pid = m['personId'] as String;
+      accepted[pid] = true;
+      plans[pid] = _noteOf(m).take(2).toList();
+      places[pid] = m['place'] as String? ?? '';
+    }
+    state = state.copyWith(
+      accepted: accepted,
+      plans: plans,
+      planPlaces: places,
+    );
+  }
+
+  void _applyPosts(Map<String, dynamic> data) {
+    final liked = <String, bool>{};
+    final saved = <String, bool>{};
+    final posts = <PostItem>[];
+    for (final m
+        in (data['posts'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()) {
+      final isLiked = m['isLiked'] == true;
+      // The screens add this person's own like, so keep it out of the count.
+      final post = PostItem.fromJson({
+        ...m,
+        'likes': (m['likes'] as int? ?? 0) - (isLiked ? 1 : 0),
+      });
+      posts.add(post);
+      if (isLiked) liked[post.id] = true;
+      if (m['isSaved'] == true) saved[post.id] = true;
+    }
+    // Keep posts that are still uploading at the top.
+    final uploading = state.userPosts.where((p) => p.isUploading);
+    state = state.copyWith(
+      userPosts: [...uploading, ...posts],
+      liked: liked,
+      saved: saved,
+    );
+  }
+
+  void _applyCommunities(Map<String, dynamic> data) {
+    final raw = (data['communities'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    state = state.copyWith(
+      communities: raw.map(Community.fromJson).toList(),
+      joined: {
+        for (final m in raw)
+          if (m['joined'] == true) m['id'] as String: true,
+      },
+    );
+  }
+
+  void _applyChats(Map<String, dynamic> data) {
+    final unread = <String, bool>{};
+    final chat = {...state.chat};
+    for (final thread
+        in (data['threads'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()) {
+      final pid = thread['personId'] as String;
+      if (thread['unread'] == true && pid != state.activeChatPersonId) {
+        unread[pid] = true;
       }
-
-      final nextSent = <String, String>{};
-      final nextOutNotes = <String, List<String>>{};
-      for (final r in (reqData['outgoing'] as List? ?? const [])) {
-        final m = r as Map<String, dynamic>;
-        final pid = m['personId'] as String;
-        nextSent[pid] = m['kind'] as String? ?? 'coffee';
-        nextOutNotes[pid] = [
-          m['kind'] as String? ?? 'coffee',
-          m['slot'] as String? ?? 'Today 6:00 PM',
-          m['note'] as String? ?? '',
-        ];
-      }
-
-      final nextAccepted = <String, bool>{};
-      final nextPlans = <String, List<String>>{};
-      final nextPlanPlaces = <String, String>{};
-      for (final p in (plansData['plans'] as List? ?? const [])) {
-        final m = p as Map<String, dynamic>;
-        final pid = m['personId'] as String;
-        nextAccepted[pid] = true;
-        nextPlans[pid] = [
-          m['kind'] as String? ?? 'coffee',
-          m['slot'] as String? ?? 'Today 6:00 PM',
-        ];
-        nextPlanPlaces[pid] = m['place'] as String? ?? '';
-      }
-
-      final nextLiked = <String, bool>{};
-      final backendPosts = <PostItem>[];
-      for (final rawPost in (postsData['posts'] as List? ?? const [])) {
-        final m = rawPost as Map<String, dynamic>;
-        final post = PostItem.fromJson(m);
-        backendPosts.add(post);
-        if (m['isLiked'] == true) {
-          nextLiked[post.id] = true;
-        }
-      }
-
-      final nextJoined = <String, bool>{};
-      for (final rawComm in (commData['communities'] as List? ?? const [])) {
-        final m = rawComm as Map<String, dynamic>;
-        if (m['joined'] == true) {
-          nextJoined[m['id'] as String] = true;
-        }
-      }
-
-      final communities = (commData['communities'] as List? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(Community.fromJson)
-          .toList();
-      final people = (nearbyData['people'] as List? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(Person.fromJson)
-          .toList();
-      setLivePeople(people);
-      final unread = <String, bool>{};
-      for (final raw in (chatsData['threads'] as List? ?? const [])) {
-        final thread = raw as Map<String, dynamic>;
-        if (thread['unread'] == true) {
-          unread[thread['personId'] as String] = true;
-        }
-      }
-
-      state = state.copyWith(
-        me: nextMe,
-        currentLocationName: meData['currentLocationName'],
-        latitude: (meData['latitude'] as num?)?.toDouble(),
-        longitude: (meData['longitude'] as num?)?.toDouble(),
-        inReq: nextInReq,
-        inNotes: nextInNotes,
-        sent: nextSent,
-        outNotes: nextOutNotes,
-        accepted: nextAccepted,
-        plans: nextPlans,
-        planPlaces: nextPlanPlaces,
-        userPosts: backendPosts,
-        nearbyPeople: people,
-        communities: communities,
-        unread: unread,
-        liked: nextLiked,
-        joined: nextJoined,
-      );
-      _save();
-    } catch (error) {
-      _backendOnline = false;
-      if (error is ApiException && error.statusCode == 401 && !_disposed) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.remove(_tokenKey);
-        await prefs.remove(_storageKey);
-        _api.token = null;
-        _liveChat.disconnect();
-        clearLivePeople();
-        state = AppState(route: AppRoute.signIn);
+      final last = thread['lastMessage'];
+      if (last is Map<String, dynamic> && (chat[pid] ?? const []).isEmpty) {
+        chat[pid] = [ChatMessage.fromJson(last)];
       }
     }
+    state = state.copyWith(unread: unread, chat: chat);
   }
 
   Future<void> _save() async {
+    if (!_signedIn) return;
+    final session = _session;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final payload = {
+      final payload = jsonEncode({
         'me': state.me.toJson(),
         'onboarded': state.onboarded,
-        'gotIn': state.gotIn,
-        'refreshed': state.refreshed,
         'visible': state.visibleOnRadar,
         'socShow': state.socShowOnlyAfterCoffee,
         'locationName': state.currentLocationName,
@@ -583,19 +722,54 @@ class AppNotifier extends Notifier<AppState> {
         'inNotes': state.inNotes,
         'accepted': state.accepted,
         'liked': state.liked,
+        'saved': state.saved,
         'joined': state.joined,
         'unread': state.unread,
         'plans': state.plans,
-        'posts': state.userPosts.map((e) => e.toJson()).toList(),
+        'posts': state.userPosts
+            .where((e) => !e.isUploading)
+            .map((e) => e.toJson())
+            .toList(),
         'cmts': state.comments.map(
           (k, v) => MapEntry(k, v.map((c) => c.toJson()).toList()),
         ),
         'chat': state.chat.map(
           (k, v) => MapEntry(k, v.map((m) => m.toJson()).toList()),
         ),
-      };
-      await prefs.setString(_storageKey, jsonEncode(payload));
+      });
+      final prefs = await SharedPreferences.getInstance();
+      if (session == _session) await prefs.setString(_storageKey, payload);
     } catch (_) {}
+  }
+
+  static String _reason(Object error) => error is ApiException
+      ? error.message
+      : 'Something went wrong. Try again.';
+
+  /// Runs a change on the server and says so when it did not go through.
+  /// Nothing is shown as done before the server has accepted it.
+  Future<Map<String, dynamic>?> _change(
+    Future<Object?> Function() request, {
+    required String failed,
+  }) async {
+    if (!_signedIn) {
+      showToast('Please sign in first');
+      return null;
+    }
+    final session = _session;
+    try {
+      final result = await request();
+      if (_disposed || session != _session) return null;
+      return result is Map<String, dynamic> ? result : <String, dynamic>{};
+    } catch (error) {
+      if (_disposed || session != _session) return null;
+      if (error is ApiException && error.statusCode == 401) {
+        await _sessionExpired();
+      } else {
+        showToast('$failed ${_reason(error)}');
+      }
+      return null;
+    }
   }
 
   void finishSplash() {
@@ -616,8 +790,8 @@ class AppNotifier extends Notifier<AppState> {
     state = state.copyWith(mainTab: idx);
     if (idx == 1) {
       unawaited(scanNearby());
-    } else if (idx == 2 && _backendOnline) {
-      unawaited(_syncFromBackend());
+    } else if (idx == 2) {
+      unawaited(sync());
     }
   }
 
@@ -628,26 +802,20 @@ class AppNotifier extends Notifier<AppState> {
     state = state.copyWith(isScanningNearby: true, nearbyError: null);
 
     List<Person>? fetched;
+    String? problem;
     final scanDelay = Future<void>.delayed(const Duration(milliseconds: 950));
     try {
-      if (!_backendOnline) throw StateError('Not signed in');
+      if (!_signedIn) throw const ApiException(401, 'Please sign in first.');
       final res = await _api.getNearby(
         role: activeRole,
         radiusMeters: radiusMeters,
         lat: state.latitude,
         lng: state.longitude,
       );
-      final rawList = res['people'] as List? ?? const [];
-      fetched = rawList
-          .whereType<Map<String, dynamic>>()
-          .map(Person.fromJson)
-          .toList();
-    } catch (_) {
-      if (!_disposed && generation == _nearbyScanGeneration) {
-        state = state.copyWith(
-          nearbyError: 'Could not load nearby people. Tap the radar to retry.',
-        );
-      }
+      if (_disposed) return;
+      fetched = _people(res['people']);
+    } catch (error) {
+      problem = '${_reason(error)} Tap the radar to retry.';
     }
 
     await scanDelay;
@@ -655,16 +823,12 @@ class AppNotifier extends Notifier<AppState> {
     state = state.copyWith(
       isScanningNearby: false,
       nearbyPeople: fetched ?? state.nearbyPeople,
+      nearbyError: problem,
     );
-    if (fetched != null) setLivePeople(fetched);
   }
 
   void setReqTab(String key) {
     state = state.copyWith(reqTab: key);
-  }
-
-  void setSetupStep(int step) {
-    state = state.copyWith(setupStep: step);
   }
 
   void backFromSetup() {
@@ -679,15 +843,16 @@ class AppNotifier extends Notifier<AppState> {
     if (state.obSlide < 2) {
       state = state.copyWith(obSlide: state.obSlide + 1);
     } else {
-      state = state.copyWith(route: AppRoute.setup, setupStep: 0);
+      state = state.copyWith(route: AppRoute.setup);
     }
   }
 
   void skipToSetup() {
-    state = state.copyWith(route: AppRoute.setup, setupStep: 0);
+    state = state.copyWith(route: AppRoute.setup);
   }
 
   void openSignIn() {
+    unawaited(_loadConfig());
     state = state.copyWith(route: AppRoute.signIn);
   }
 
@@ -695,126 +860,128 @@ class AppNotifier extends Notifier<AppState> {
     state = state.copyWith(route: AppRoute.onboard);
   }
 
+  Future<void> _enter(Map<String, dynamic> data) async {
+    final token = data['token'] as String?;
+    if (token == null || token.isEmpty) {
+      throw const ApiException(0, 'The server did not sign you in. Try again.');
+    }
+    clearLivePeople();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_tokenKey, token);
+    _startSession(token);
+    state = _freshState(AppRoute.main);
+    _applyMe(data['user'] as Map<String, dynamic>);
+  }
+
   Future<void> signIn(String email, String password) async {
-    clearLivePeople();
-    final data = await _api.login(email.trim(), password);
-    final token = data['token'] as String?;
-    if (token == null || token.isEmpty) {
-      throw StateError('Login returned no token');
-    }
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, token);
-    _backendOnline = true;
-    await _loadBuildings();
-    state = AppState(
-      route: AppRoute.main,
-      onboarded: true,
-      me: UserProfile.fromJson(data['user'] as Map<String, dynamic>),
-    );
-    await _syncFromBackend();
+    await _enter(await _api.login(email.trim(), password));
+    await sync();
   }
 
-  Future<void> register(String email, String password) async {
-    clearLivePeople();
-    final data = await _api.register(
-      email: email.trim(),
-      password: password,
-      name: state.me.name,
-      role: state.me.role,
-      co: state.me.co,
-      bio: state.me.bio,
-      buildingIndex: state.me.buildingIndex,
-    );
-    final token = data['token'] as String?;
-    if (token == null || token.isEmpty) {
-      throw StateError('Registration returned no token');
-    }
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, token);
-    _backendOnline = true;
-    await _loadBuildings();
-    completeSetup();
-    final photo = state.me.photoPath;
-    if (photo.isNotEmpty &&
-        !photo.startsWith('/uploads/') &&
-        !photo.startsWith('http')) {
-      try {
-        await _api.uploadProfilePhoto(photo);
-      } catch (_) {
-        showToast('Profile created. Photo upload failed.');
-      }
-    }
-    await _syncFromBackend();
+  Future<void> requestPasswordReset(String email) =>
+      _api.forgotPassword(email.trim());
+
+  Future<void> resetPassword(String email, String code, String password) async {
+    await _enter(await _api.resetPassword(email.trim(), code.trim(), password));
+    showToast('Password changed');
+    await sync();
   }
 
-  void openEditProfile() {
-    state = state.copyWith(setupStep: 0, route: AppRoute.setup);
-  }
-
-  void updateProfileBasics({
+  Future<void> register({
+    required String email,
+    required String password,
     required String name,
     required String role,
     required String co,
-    String? bio,
-  }) {
-    final nextMe = state.me.copyWith(
-      name: name.trim().isNotEmpty ? name.trim() : null,
-      role: role.trim().isNotEmpty ? role.trim() : null,
-      co: co.trim().isNotEmpty ? co.trim() : null,
-      bio: bio?.trim(),
+    required String bio,
+  }) async {
+    final photo = state.me.photoPath;
+    await _enter(
+      await _api.register(
+        email: email.trim(),
+        password: password,
+        name: name.trim(),
+        role: role.trim(),
+        co: co.trim(),
+        bio: bio.trim(),
+        buildingIndex: 0,
+      ),
     );
-    state = state.copyWith(me: nextMe);
-    _save();
-    if (_backendOnline) {
-      unawaited(
-        _api
-            .updateMe({
-              'name': nextMe.name,
-              'role': nextMe.role,
-              'co': nextMe.co,
-              'bio': nextMe.bio,
-            })
-            .catchError((_) => <String, dynamic>{}),
-      );
-    }
+    showToast('Profile ready');
+    if (photo.isNotEmpty) await updateProfilePhoto(photo);
+    await sync();
   }
 
-  void updateProfilePhoto(String path) {
+  Future<bool> sendVerifyCode() async {
+    final sent = await _change(_api.sendVerifyCode, failed: 'Code not sent.');
+    return sent != null;
+  }
+
+  Future<bool> verifyEmail(String code) async {
+    final done = await _change(
+      () => _api.verifyEmail(code.trim()),
+      failed: 'Not verified.',
+    );
+    if (done == null) return false;
+    state = state.copyWith(me: state.me.copyWith(emailVerified: true));
+    unawaited(_save());
+    showToast('Email verified');
+    return true;
+  }
+
+  void openEditProfile() {
+    state = state.copyWith(route: AppRoute.setup);
+  }
+
+  /// Saves profile fields and keeps what the server stored.
+  Future<bool> _updateMe(
+    Map<String, dynamic> fields, {
+    required String failed,
+  }) async {
+    final data = await _change(() => _api.updateMe(fields), failed: failed);
+    if (data == null) return false;
+    final coffees = state.me.coffees;
+    _applyMe(data);
+    state = state.copyWith(me: state.me.copyWith(coffees: coffees));
+    unawaited(_save());
+    return true;
+  }
+
+  Future<bool> saveProfile(Map<String, String> fields) async {
+    final saved = await _updateMe(
+      fields.map((k, v) => MapEntry(k, v.trim())),
+      failed: 'Profile not saved.',
+    );
+    if (!saved) return false;
+    state = state.copyWith(route: AppRoute.main, mainTab: 3);
+    showToast('Profile updated');
+    return true;
+  }
+
+  Future<void> updateProfilePhoto(String path) async {
+    final before = state.me.photoPath;
     state = state.copyWith(me: state.me.copyWith(photoPath: path));
-    _save();
-    showToast('Photo updated');
-    if (_backendOnline) {
-      unawaited(
-        _api
-            .uploadProfilePhoto(path)
-            .then((url) {
-              if (url != null && !_disposed) {
-                state = state.copyWith(me: state.me.copyWith(photoPath: url));
-                _save();
-              }
-            })
-            .catchError((_) {}),
-      );
-    }
+    if (!_signedIn) return; // Uploaded together with the new account.
+    final result = await _change(
+      () async => {'url': await _api.uploadProfilePhoto(path)},
+      failed: 'Photo not uploaded.',
+    );
+    if (_disposed || !_signedIn) return;
+    final url = result?['url'] as String?;
+    state = state.copyWith(me: state.me.copyWith(photoPath: url ?? before));
+    if (url != null) showToast('Photo updated');
+    unawaited(_save());
   }
 
-  void setBuilding(int idx) {
+  Future<bool> setBuilding(int idx) async {
     final building = buildingByIndex(idx);
-    state = state.copyWith(
-      me: state.me.copyWith(buildingIndex: idx),
-      currentLocationName: null,
-      latitude: building.latitude,
-      longitude: building.longitude,
-    );
-    _save();
-    unawaited(scanNearby());
-    if (_backendOnline) {
-      unawaited(
-        _api
-            .updateLocation(buildingIndex: idx, currentLocationName: null)
-            .catchError((_) => <String, dynamic>{}),
-      );
+    final lat = building.latitude;
+    final lng = building.longitude;
+    if (lat == null || lng == null) {
+      showToast('This building has no location yet');
+      return false;
     }
+    return setCurrentLocation(name: building.name, lat: lat, lng: lng);
   }
 
   void markLocationPrompted() {
@@ -823,27 +990,33 @@ class AppNotifier extends Notifier<AppState> {
     }
   }
 
-  void setCurrentLocation({required String name, double? lat, double? lng}) {
+  /// About 100 m, so the exact spot never leaves the phone.
+  static double _coarse(double value) => (value * 1000).roundToDouble() / 1000;
+
+  Future<bool> setCurrentLocation({
+    required String name,
+    required double lat,
+    required double lng,
+  }) async {
+    final data = await _change(
+      () => _api.updateLocation(
+        latitude: _coarse(lat),
+        longitude: _coarse(lng),
+        currentLocationName: name,
+      ),
+      failed: 'Location not saved.',
+    );
+    if (data == null) return false;
     state = state.copyWith(
       currentLocationName: name,
-      latitude: lat,
-      longitude: lng,
+      latitude: _coarse(lat),
+      longitude: _coarse(lng),
       locationPromptedThisSession: true,
     );
-    _save();
+    unawaited(_save());
     unawaited(scanNearby());
     showToast('Location set to $name');
-    if (_backendOnline) {
-      unawaited(
-        _api
-            .updateLocation(
-              latitude: lat,
-              longitude: lng,
-              currentLocationName: name,
-            )
-            .catchError((_) => <String, dynamic>{}),
-      );
-    }
+    return true;
   }
 
   Future<List<Map<String, dynamic>>> fetchNearbyPlaces() async {
@@ -864,9 +1037,11 @@ class AppNotifier extends Notifier<AppState> {
           lng = pos.longitude;
         }
       }
-      if (lat == null || lng == null) return const [];
-      if (!_backendOnline) return const [];
-      final res = await _api.getNearbyPlaces(lat: lat, lng: lng);
+      if (lat == null || lng == null || !_signedIn) return const [];
+      final res = await _api.getNearbyPlaces(
+        lat: _coarse(lat),
+        lng: _coarse(lng),
+      );
       return (res['places'] as List? ?? const [])
           .whereType<Map<String, dynamic>>()
           .toList();
@@ -877,13 +1052,13 @@ class AppNotifier extends Notifier<AppState> {
 
   Future<List<Map<String, dynamic>>> searchRealPlaces(String query) async {
     try {
-      if (query.trim().length < 2) return const [];
-      if (!_backendOnline) return const [];
+      if (query.trim().length < 2 || !_signedIn) return const [];
       final res = await _api.searchPlaces(query);
       return (res['places'] as List? ?? const [])
           .whereType<Map<String, dynamic>>()
           .toList();
-    } catch (_) {
+    } catch (error) {
+      showToast(_reason(error));
       return const [];
     }
   }
@@ -899,7 +1074,7 @@ class AppNotifier extends Notifier<AppState> {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
-          return 'Location permission denied. Allow access or pick a tower below.';
+          return 'Location permission denied. Allow access or search for a place.';
         }
       }
 
@@ -914,8 +1089,7 @@ class AppNotifier extends Notifier<AppState> {
         ),
       );
 
-      String label =
-          '${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}';
+      var label = 'Current area';
       try {
         final placemarks = await Geocoding().placemarkFromCoordinates(
           pos.latitude,
@@ -927,67 +1101,22 @@ class AppNotifier extends Notifier<AppState> {
             if ((p.subLocality ?? '').isNotEmpty) p.subLocality!,
             if ((p.locality ?? '').isNotEmpty) p.locality!,
           ];
-          if (parts.isNotEmpty) {
-            label = parts.join(', ');
-          } else if ((p.name ?? '').isNotEmpty) {
-            label = p.name!;
-          }
+          if (parts.isNotEmpty) label = parts.join(', ');
         }
       } catch (_) {
-        // Keep coordinate fallback if reverse geocoding fails
+        // The area name is optional.
       }
 
       if (_disposed) return null;
-      setCurrentLocation(name: label, lat: pos.latitude, lng: pos.longitude);
-      return null;
-    } catch (e) {
-      return 'Could not get current location. Try again or pick a tower below.';
-    }
-  }
-
-  void updateSocials({
-    required String li,
-    required String ig,
-    required String yt,
-    required String fb,
-  }) {
-    state = state.copyWith(
-      me: state.me.copyWith(
-        linkedin: li.trim(),
-        instagram: ig.trim(),
-        youtube: yt.trim(),
-        facebook: fb.trim(),
-      ),
-    );
-    _save();
-    if (_backendOnline) {
-      unawaited(
-        _api
-            .updateMe({
-              'linkedin': li.trim(),
-              'instagram': ig.trim(),
-              'youtube': yt.trim(),
-              'facebook': fb.trim(),
-            })
-            .catchError((_) => <String, dynamic>{}),
+      final saved = await setCurrentLocation(
+        name: label,
+        lat: pos.latitude,
+        lng: pos.longitude,
       );
+      return saved ? null : 'Your location could not be saved. Try again.';
+    } catch (e) {
+      return 'Could not get current location. Try again or search for a place.';
     }
-  }
-
-  void completeSetup() {
-    final wasOnboarded = state.onboarded;
-    state = state.copyWith(
-      setupStep: 0,
-      onboarded: true,
-      route: AppRoute.main,
-      mainTab: wasOnboarded ? 3 : 0,
-    );
-    if (wasOnboarded) {
-      showToast('Profile updated');
-    } else {
-      showToast('Profile ready. You are visible nearby.');
-    }
-    _save();
   }
 
   void setRoleFilter(String role) {
@@ -1004,62 +1133,83 @@ class AppNotifier extends Notifier<AppState> {
   }
 
   void increaseNearbyRadius() {
-    const steps = [10, 50, 100, 250, 500, 750, 1000];
+    const steps = [100, 250, 500, 750, 1000];
     final index = steps.indexOf(state.nearbyRadiusMeters);
     setNearbyRadius(steps[(index + 1) % steps.length]);
   }
 
-  void toggleLike(String postId) {
+  static Map<String, bool> _withFlag(
+    Map<String, bool> flags,
+    String id,
+    bool on,
+  ) => on ? {...flags, id: true} : ({...flags}..remove(id));
+
+  /// Shows a like at once and takes it back if the server did not get it.
+  Future<void> toggleLike(String postId) async {
+    if (postId.startsWith('u')) return;
     final nowLiked = !(state.liked[postId] ?? false);
     if (nowLiked) HapticFeedback.lightImpact();
-    state = state.copyWith(liked: {...state.liked, postId: nowLiked});
-    _save();
-    if (_backendOnline) {
-      unawaited(_api.toggleLike(postId).catchError((_) => <String, dynamic>{}));
-    }
+    state = state.copyWith(liked: _withFlag(state.liked, postId, nowLiked));
+    final result = await _change(
+      () => _api.toggleLike(postId),
+      failed: 'Like not saved.',
+    );
+    if (_disposed || !_signedIn) return;
+    final actual = result == null ? !nowLiked : result['liked'] == true;
+    state = state.copyWith(liked: _withFlag(state.liked, postId, actual));
+    unawaited(_save());
+  }
+
+  Future<void> toggleSave(String postId) async {
+    if (postId.startsWith('u')) return;
+    final nowSaved = !(state.saved[postId] ?? false);
+    state = state.copyWith(saved: _withFlag(state.saved, postId, nowSaved));
+    final result = await _change(
+      () => _api.toggleSave(postId),
+      failed: 'Post not saved.',
+    );
+    if (_disposed || !_signedIn) return;
+    final actual = result == null ? !nowSaved : result['saved'] == true;
+    state = state.copyWith(saved: _withFlag(state.saved, postId, actual));
+    if (result != null) showToast(actual ? 'Post saved' : 'Removed from saved');
+    unawaited(_save());
   }
 
   Future<bool> addComment(String postId, String text) async {
     final clean = text.trim();
     if (clean.isEmpty) return false;
-    if (!_backendOnline) {
-      showToast('Sign in to comment');
-      return false;
+    final result = await _change(
+      () => _api.addComment(postId, clean),
+      failed: 'Comment not posted.',
+    );
+    if (result == null) return false;
+    final raw = result['comment'];
+    if (raw is Map<String, dynamic>) {
+      state = state.copyWith(
+        comments: {
+          ...state.comments,
+          postId: [
+            ...(state.comments[postId] ?? <CommentItem>[]),
+            CommentItem.fromJson(raw),
+          ],
+        },
+      );
     }
-    try {
-      final result = await _api.addComment(postId, clean);
-      if (_disposed) return false;
-      final raw = result['comment'];
-      if (raw is Map<String, dynamic>) {
-        final comment = CommentItem.fromJson(raw);
-        state = state.copyWith(
-          comments: {
-            ...state.comments,
-            postId: [...(state.comments[postId] ?? <CommentItem>[]), comment],
-          },
-        );
-      }
-      await loadComments(postId);
-      return true;
-    } catch (_) {
-      showToast('Comment could not be posted');
-      return false;
-    }
+    await loadComments(postId);
+    return true;
   }
 
   Future<void> loadComments(String postId) async {
-    if (!_backendOnline) return;
-    try {
-      final result = await _api.getComments(postId);
-      if (_disposed) return;
-      final comments = (result['comments'] as List? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(CommentItem.fromJson)
-          .toList();
-      state = state.copyWith(comments: {...state.comments, postId: comments});
-    } catch (_) {
-      showToast('Could not load comments');
-    }
+    final result = await _change(
+      () => _api.getComments(postId),
+      failed: 'Could not load comments.',
+    );
+    if (result == null) return;
+    final comments = (result['comments'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(CommentItem.fromJson)
+        .toList();
+    state = state.copyWith(comments: {...state.comments, postId: comments});
   }
 
   void addPost({
@@ -1068,6 +1218,10 @@ class AppNotifier extends Notifier<AppState> {
     List<PostMedia> media = const [],
     String? commId,
   }) {
+    if (!_signedIn) {
+      showToast('Please sign in first');
+      return;
+    }
     final post = PostItem(
       id: 'u${DateTime.now().millisecondsSinceEpoch}',
       pid: state.me.id,
@@ -1078,91 +1232,71 @@ class AppNotifier extends Notifier<AppState> {
       comm: (commId != null && commId.isNotEmpty) ? commId : null,
     );
     state = state.copyWith(userPosts: [post, ...state.userPosts]);
-    _save();
-    if (_backendOnline) {
-      unawaited(_uploadAndCreatePost(post));
-    } else {
-      state = state.copyWith(
-        userPosts: state.userPosts.where((p) => p.id != post.id).toList(),
-      );
-      showToast('Sign in to publish a post');
-    }
+    showToast('Posting…');
+    unawaited(_uploadAndCreatePost(post));
   }
 
   Future<void> _uploadAndCreatePost(PostItem post) async {
-    try {
+    final created = await _change(() async {
       final uploadedMedia = <Map<String, dynamic>>[];
       String? uploadedImgPath = post.imgPath;
       for (final m in post.media) {
-        if (m.filePath != null &&
-            m.filePath!.isNotEmpty &&
-            !m.filePath!.startsWith('/uploads/')) {
-          final res = await _api.uploadMedia(m.filePath!);
-          final url = res['filePath'] as String?;
-          if (url != null) {
-            if (m.type == PostMediaType.image &&
-                uploadedImgPath == m.filePath) {
-              uploadedImgPath = url;
-            }
-            uploadedMedia.add({
-              'type': m.type.name,
-              'filePath': url,
-              'durationLabel': m.durationLabel,
-            });
-          }
-        } else {
+        final path = m.filePath;
+        if (path == null || path.isEmpty || path.startsWith('/uploads/')) {
           uploadedMedia.add(m.toJson());
+          continue;
         }
+        final url = (await _api.uploadMedia(path))['filePath'] as String?;
+        if (url == null) {
+          throw const ApiException(0, 'The photo or video did not upload.');
+        }
+        if (uploadedImgPath == path) uploadedImgPath = url;
+        uploadedMedia.add({
+          'type': m.type.name,
+          'filePath': url,
+          'durationLabel': m.durationLabel,
+        });
       }
-      await _api.createPost(
+      return _api.createPost(
         text: post.text,
         imgPath: uploadedImgPath,
         commId: post.comm,
         media: uploadedMedia,
       );
-      if (_disposed) return;
-      final postsRes = await _api.getPosts();
-      final posts = (postsRes['posts'] as List? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(PostItem.fromJson)
-          .toList();
-      state = state.copyWith(userPosts: posts);
-      _save();
-      showToast('Posted for people nearby');
-    } catch (_) {
-      if (_disposed) return;
-      state = state.copyWith(
-        userPosts: state.userPosts.where((p) => p.id != post.id).toList(),
-      );
-      _save();
-      showToast('Post could not be published');
-    }
+    }, failed: 'Not posted.');
+    if (_disposed || !_signedIn) return;
+    state = state.copyWith(
+      userPosts: state.userPosts.where((p) => p.id != post.id).toList(),
+    );
+    if (created == null) return;
+    showToast('Posted for people nearby');
+    await sync();
   }
 
   Future<bool> deletePost(String postId) async {
-    if (!_backendOnline || postId.startsWith('u')) {
+    if (postId.startsWith('u')) {
       showToast('Wait for the post to finish publishing');
       return false;
     }
-    try {
+    final done = await _change(() async {
       await _api.deletePost(postId);
-      if (_disposed) return false;
-      state = state.copyWith(
-        userPosts: state.userPosts.where((p) => p.id != postId).toList(),
-      );
-      _save();
-      showToast('Post deleted');
-      return true;
-    } catch (_) {
-      showToast('Could not delete post');
-      return false;
-    }
+      return null;
+    }, failed: 'Post not deleted.');
+    if (done == null) return false;
+    state = state.copyWith(
+      userPosts: state.userPosts.where((p) => p.id != postId).toList(),
+    );
+    unawaited(_save());
+    showToast('Post deleted');
+    return true;
   }
 
   Future<Map<String, dynamic>?> fetchUserProfile(String personId) async {
     try {
-      if (!_backendOnline) return null;
-      return await _api.getUser(personId);
+      if (!_signedIn) return null;
+      final data = await _api.getUser(personId);
+      if (data['person'] is Map<String, dynamic>) _people([data['person']]);
+      return data;
     } catch (_) {
       return null;
     }
@@ -1171,44 +1305,50 @@ class AppNotifier extends Notifier<AppState> {
   Future<void> refreshFeed() async {
     HapticFeedback.lightImpact();
     state = state.copyWith(isRefreshingFeed: true);
-    if (_backendOnline) {
-      await _syncFromBackend();
-      if (_disposed) return;
-      state = state.copyWith(isRefreshingFeed: false);
-      showToast('Feed synced');
-      return;
-    }
+    final ok = await sync();
+    if (_disposed) return;
     state = state.copyWith(isRefreshingFeed: false);
-    showToast('Could not refresh. Check your connection.');
+    if (_signedIn && !ok) {
+      showToast('Could not refresh. Check your connection.');
+    }
   }
 
-  void toggleJoinCommunity(String commId) {
-    final next = {...state.joined};
-    if (next[commId] == true) {
-      next.remove(commId);
-    } else {
-      next[commId] = true;
+  Future<void> toggleJoinCommunity(String commId) async {
+    final joining = !(state.joined[commId] ?? false);
+    state = state.copyWith(joined: _withFlag(state.joined, commId, joining));
+    final result = await _change(
+      () => _api.toggleJoinCommunity(commId),
+      failed: joining ? 'Not joined.' : 'Not left.',
+    );
+    if (_disposed || !_signedIn) return;
+    final actual = result == null ? !joining : result['joined'] == true;
+    state = state.copyWith(joined: _withFlag(state.joined, commId, actual));
+    if (result != null && actual) {
       final c = state.communities.where((e) => e.id == commId).firstOrNull;
       if (c != null) showToast('Joined ${c.name}');
     }
-    state = state.copyWith(joined: next);
-    _save();
-    if (_backendOnline) {
-      unawaited(
-        _api.toggleJoinCommunity(commId).catchError((_) => <String, dynamic>{}),
-      );
-    }
+    unawaited(_save());
   }
 
-  void sendCoffeeRequest(
+  Future<bool> sendCoffeeRequest(
     String personId,
     String kind,
     String slot, {
     String note = '',
-  }) {
+  }) async {
     final p = personById(personId);
-    if (p == null) return;
+    if (p == null) return false;
     final cleanNote = note.trim();
+    final result = await _change(
+      () => _api.sendRequest(
+        toUserId: personId,
+        kind: kind,
+        slot: slot,
+        note: cleanNote,
+      ),
+      failed: 'Request not sent.',
+    );
+    if (result == null) return false;
     state = state.copyWith(
       sent: {...state.sent, personId: kind},
       outNotes: {
@@ -1216,194 +1356,367 @@ class AppNotifier extends Notifier<AppState> {
         personId: [kind, slot, cleanNote],
       },
       selectedKind: kind,
-      selectedSlot: slot,
     );
-    _save();
+    unawaited(_save());
     showToast('${kindById(kind).label} request sent to ${p.firstName}');
-    if (_backendOnline) {
-      unawaited(
-        _api
-            .sendRequest(
-              toUserId: personId,
-              kind: kind,
-              slot: slot,
-              note: cleanNote,
-            )
-            .catchError((_) => <String, dynamic>{}),
-      );
-    }
+    return true;
   }
 
-  void acceptIncomingRequest(String personId) {
-    final note = state.inNotes[personId] ?? const ['coffee', ''];
-    final kindAndSlot = note.take(2).toList();
-    final nextChat = {...state.chat};
-    nextChat.putIfAbsent(personId, () => []);
+  Future<bool> acceptIncomingRequest(String personId) async {
+    final result = await _change(
+      () => _api.acceptRequest(personId),
+      failed: 'Not accepted.',
+    );
+    if (result == null) return false;
     HapticFeedback.mediumImpact();
+    final note = state.inNotes[personId] ?? const ['coffee', ''];
+    final plan = result['plan'];
+    final kindAndSlot = plan is Map<String, dynamic>
+        ? _noteOf(plan).take(2).toList()
+        : note.take(2).toList();
     state = state.copyWith(
       inReq: {...state.inReq, personId: 'ok'},
       accepted: {...state.accepted, personId: true},
       matchWith: personId,
       matchKind: kindAndSlot,
       plans: {...state.plans, personId: kindAndSlot},
-      chat: nextChat,
+      planPlaces: {
+        ...state.planPlaces,
+        personId: plan is Map ? plan['place']?.toString() ?? '' : '',
+      },
     );
-    _save();
-    if (_backendOnline) {
-      unawaited(
-        _api.acceptRequest(personId).catchError((_) => <String, dynamic>{}),
-      );
-    }
+    unawaited(_save());
+    return true;
   }
 
-  void declineIncomingRequest(String personId) {
+  Future<void> declineIncomingRequest(String personId) async {
+    final result = await _change(
+      () => _api.declineRequest(personId),
+      failed: 'Not declined.',
+    );
+    if (result == null) return;
     state = state.copyWith(inReq: {...state.inReq, personId: 'no'});
-    _save();
+    unawaited(_save());
     showToast('Declined quietly. They will not be told.');
-    if (_backendOnline) {
-      unawaited(
-        _api.declineRequest(personId).catchError((_) => <String, dynamic>{}),
-      );
-    }
   }
 
-  void reschedulePlan(String personId, String slot) {
-    final current = state.plans[personId] ?? ['coffee', 'Today 6:00 PM'];
-    final kind = current.isNotEmpty ? current[0] : 'coffee';
+  Future<bool> reschedulePlan(String personId, String slot) async {
+    final result = await _change(
+      () => _api.reschedulePlan(personId, slot),
+      failed: 'Time not changed.',
+    );
+    if (result == null) return false;
+    final kind = state.plans[personId]?.firstOrNull ?? 'coffee';
     state = state.copyWith(
       plans: {
         ...state.plans,
         personId: [kind, slot],
       },
     );
-    _save();
+    unawaited(_save());
     showToast('Plan updated to $slot');
-    if (_backendOnline) {
-      unawaited(
-        _api
-            .reschedulePlan(personId, slot)
-            .catchError((_) => <String, dynamic>{}),
-      );
-    }
+    return true;
   }
 
   void openChat(String personId) {
     _chatPollTimer?.cancel();
-    final nextUnread = {...state.unread}..remove(personId);
-    final nextChat = {...state.chat};
-    nextChat.putIfAbsent(personId, () => []);
     state = state.copyWith(
       activeChatPersonId: personId,
-      unread: nextUnread,
-      chat: nextChat,
+      unread: {...state.unread}..remove(personId),
     );
-    _save();
-    if (_backendOnline) {
-      unawaited(_loadChat(personId));
-      _chatPollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-        if (state.activeChatPersonId == personId) {
-          unawaited(_loadChat(personId));
-        }
-      });
+    unawaited(_save());
+    unawaited(_loadChat(personId));
+    _chatPollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (state.activeChatPersonId == personId) {
+        unawaited(_loadChat(personId));
+      }
+    });
+  }
+
+  void _onLiveEvent(String event, Map<String, dynamic> data) {
+    if (_disposed || !_signedIn) return;
+    final personId = data['personId'];
+    if (personId is! String) return;
+    if (event == 'message:new') {
+      final raw = data['message'];
+      if (raw is Map) {
+        _onLiveMessage(
+          personId,
+          ChatMessage.fromJson(Map<String, dynamic>.from(raw)),
+        );
+      }
+      return;
+    }
+    final (title, body) = event == 'plan:rescheduled'
+        ? (
+            '${personById(personId)?.firstName ?? 'Someone'} changed your meetup',
+            'New time: ${data['slot'] ?? ''}',
+          )
+        : ('${data['title'] ?? 'BrewNear'}', '${data['body'] ?? ''}');
+    unawaited(
+      sync().then((_) {
+        if (_disposed || !_signedIn) return;
+        showNotification(
+          AppNotificationData(
+            personId: personId,
+            title: title,
+            body: body,
+            onTap: () => _openFor(event, personId),
+          ),
+        );
+      }),
+    );
+  }
+
+  void _openFor(String type, String personId) {
+    if (type == 'request:received' || type == 'request_received') {
+      onSessionEnded?.call(); // Back to the main tabs.
+      setReqTab('in');
+      setTab(2);
+    } else {
+      onOpenChatFromNotif?.call(personId);
     }
   }
 
-  void _onLiveMessage(Map<String, dynamic> payload) {
-    if (_disposed) return;
-    final personId = payload['personId'];
-    final raw = payload['message'];
-    if (personId is! String || raw is! Map) return;
-    final message = ChatMessage.fromJson(Map<String, dynamic>.from(raw));
-    final messages = [...(state.chat[personId] ?? const <ChatMessage>[])];
-    messages.add(message);
-    final unread = {...state.unread};
-    if (state.activeChatPersonId == personId) {
+  void _onPushOpened(String type, String personId) {
+    if (_disposed || personId.isEmpty) return;
+    _openWhenReady(() => _openFor(type, personId));
+  }
+
+  /// Runs [open] after fresh data is there, or as soon as it can be loaded.
+  void _openWhenReady(VoidCallback open) {
+    _afterSync = open;
+    final running = _activeSync;
+    unawaited(
+      running == null
+          ? sync()
+          : running.then((_) => _afterSync == null ? true : sync()),
+    );
+  }
+
+  /// Opens a shared link such as brewnear://posts/abc or brewnear://u/abc.
+  void openLink(Uri uri) {
+    final id = uri.pathSegments.firstOrNull;
+    if (uri.scheme != 'brewnear' || id == null || id.isEmpty) return;
+    Future<void> open() async {
+      if (uri.host == 'posts') {
+        final post = state.userPosts.where((p) => p.id == id).firstOrNull;
+        if (post == null) {
+          showToast('This post is not available');
+        } else {
+          onOpenPostFromLink?.call(post);
+        }
+      } else if (uri.host == 'u' && id != state.me.id) {
+        final data = await fetchUserProfile(id);
+        if (_disposed) return;
+        final person = data?['person'];
+        if (person is Map<String, dynamic>) {
+          onOpenPersonFromLink?.call(Person.fromJson(person));
+        } else {
+          showToast('This profile is not available');
+        }
+      }
+    }
+
+    // The sign-in may still be loading; it runs this once data has arrived.
+    _afterSync = () => unawaited(open());
+    if (_signedIn) _openWhenReady(_afterSync!);
+  }
+
+  void _onLiveMessage(String personId, ChatMessage message) {
+    final active = state.activeChatPersonId == personId;
+    state = state.copyWith(
+      chat: {
+        ...state.chat,
+        personId: [...(state.chat[personId] ?? const []), message],
+      },
+      unread: active ? null : {...state.unread, personId: true},
+    );
+    unawaited(_save());
+    if (active) {
       unawaited(_loadChat(personId));
     } else {
-      unread[personId] = true;
+      showNotification(
+        AppNotificationData(
+          personId: personId,
+          title: personById(personId)?.name ?? 'New message',
+          body: message.x,
+          onTap: () => _openFor('message:new', personId),
+        ),
+      );
     }
-    state = state.copyWith(
-      chat: {...state.chat, personId: messages},
-      unread: unread,
-    );
-    _save();
   }
 
   Future<void> _loadChat(String personId) async {
+    if (!_signedIn) return;
+    final session = _session;
     try {
       final res = await _api.getMessages(personId);
-      if (_disposed) return;
+      if (_disposed || session != _session) return;
       final msgs = (res['messages'] as List? ?? const [])
           .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
           .toList();
-      state = state.copyWith(chat: {...state.chat, personId: msgs});
-      _save();
-    } catch (_) {}
+      // Messages that did not go out yet stay visible below the others.
+      final unsent = (state.chat[personId] ?? const <ChatMessage>[]).where(
+        (m) => m.status != MessageStatus.sent,
+      );
+      state = state.copyWith(
+        chat: {
+          ...state.chat,
+          personId: [...msgs, ...unsent],
+        },
+        online: _withFlag(state.online, personId, res['online'] == true),
+      );
+      unawaited(_save());
+    } catch (_) {
+      // The next poll tries again.
+    }
   }
 
   void closeChat() {
     _chatPollTimer?.cancel();
+    if (_disposed) return;
     state = state.copyWith(activeChatPersonId: null);
   }
 
-  void sendChatMessage(String personId, String text) {
+  Future<void> sendChatMessage(String personId, String text) async {
     final clean = text.trim();
     if (clean.isEmpty) return;
     HapticFeedback.selectionClick();
-    final currentMsgs = [...(state.chat[personId] ?? <ChatMessage>[])];
-    currentMsgs.add(ChatMessage(f: 'me', x: clean, t: nowTimeFormatted()));
-    state = state.copyWith(
-      chat: {...state.chat, personId: currentMsgs},
-      isTyping: false,
+    final message = ChatMessage(
+      f: 'me',
+      x: clean,
+      t: '',
+      ts: DateTime.now().millisecondsSinceEpoch,
+      status: MessageStatus.sending,
     );
-    if (_backendOnline) {
-      unawaited(
-        _api.sendMessage(personId, clean).catchError((_) {
-          showToast('Message could not be sent');
-          return <String, dynamic>{};
-        }),
-      );
-    }
+    _replaceMessage(personId, null, message);
+    final result = await _change(
+      () => _api.sendMessage(personId, clean),
+      failed: 'Message not sent.',
+    );
+    if (_disposed || !_signedIn) return;
+    _replaceMessage(
+      personId,
+      message,
+      message.withStatus(
+        result == null ? MessageStatus.failed : MessageStatus.sent,
+      ),
+    );
+    if (result != null) await _loadChat(personId);
   }
 
-  void toggleVisibleOnRadar() {
+  Future<void> retryChatMessage(String personId, ChatMessage message) async {
+    if (message.status != MessageStatus.failed) return;
+    _replaceMessage(personId, message, null);
+    await sendChatMessage(personId, message.x);
+  }
+
+  void _replaceMessage(String personId, ChatMessage? old, ChatMessage? next) {
+    final messages = [...(state.chat[personId] ?? const <ChatMessage>[])];
+    final index = old == null
+        ? -1
+        : messages.indexWhere((m) => m.ts == old.ts && m.status == old.status);
+    if (index >= 0) messages.removeAt(index);
+    if (next != null) {
+      messages.insert(index >= 0 ? index : messages.length, next);
+    }
+    state = state.copyWith(chat: {...state.chat, personId: messages});
+    unawaited(_save());
+  }
+
+  Future<void> toggleVisibleOnRadar() async {
     final next = !state.visibleOnRadar;
-    state = state.copyWith(visibleOnRadar: next);
-    _save();
-    showToast(
-      next ? 'You are visible on the radar' : 'You are hidden from the radar',
+    if (await _updateMe({'visibleOnRadar': next}, failed: 'Not changed.')) {
+      showToast(
+        next ? 'You are visible on the radar' : 'You are hidden from the radar',
+      );
+    }
+  }
+
+  Future<void> toggleSocShowOnlyAfterCoffee() async {
+    await _updateMe({
+      'socShowOnlyAfterCoffee': !state.socShowOnlyAfterCoffee,
+    }, failed: 'Not changed.');
+  }
+
+  Future<void> toggleOpenForCoffee() async {
+    await _updateMe({
+      'openForCoffee': !state.me.openForCoffee,
+    }, failed: 'Not changed.');
+  }
+
+  Future<bool> submitReport({
+    required String reason,
+    required String details,
+    String? targetId,
+  }) async {
+    final result = await _change(
+      () => _api.submitReport(
+        reason: reason,
+        details: details.trim(),
+        targetId: targetId,
+      ),
+      failed: 'Report not sent.',
     );
-    if (_backendOnline) {
-      unawaited(
-        _api
-            .updateMe({'visibleOnRadar': next})
-            .catchError((_) => <String, dynamic>{}),
-      );
-    }
-  }
-
-  void toggleSocShowOnlyAfterCoffee() {
-    final next = !state.socShowOnlyAfterCoffee;
-    state = state.copyWith(socShowOnlyAfterCoffee: next);
-    _save();
-    if (_backendOnline) {
-      unawaited(
-        _api
-            .updateMe({'socShowOnlyAfterCoffee': next})
-            .catchError((_) => <String, dynamic>{}),
-      );
-    }
-  }
-
-  void submitReport(String details) {
-    final clean = details.trim();
-    if (clean.isEmpty) return;
+    if (result == null) return false;
     showToast('Report sent. Thank you!');
-    if (_backendOnline) {
-      unawaited(
-        _api.submitReport(clean).catchError((_) => <String, dynamic>{}),
-      );
-    }
+    return true;
+  }
+
+  Future<void> loadBlocked() async {
+    final result = await _change(
+      _api.getBlocks,
+      failed: 'Could not load blocked people.',
+    );
+    if (result == null) return;
+    state = state.copyWith(
+      blocked: (result['blocked'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(
+            (b) => BlockedPerson(
+              b['id'] as String,
+              b['name'] as String? ?? '',
+              b['role'] as String? ?? '',
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  Future<bool> blockPerson(String personId) async {
+    final done = await _change(() async {
+      await _api.blockUser(personId);
+      return null;
+    }, failed: 'Not blocked.');
+    if (done == null) return false;
+    state = state.copyWith(
+      nearbyPeople: state.nearbyPeople.where((p) => p.id != personId).toList(),
+      userPosts: state.userPosts.where((p) => p.pid != personId).toList(),
+      inReq: {...state.inReq}..remove(personId),
+      sent: {...state.sent}..remove(personId),
+      accepted: {...state.accepted}..remove(personId),
+      plans: {...state.plans}..remove(personId),
+      chat: {...state.chat}..remove(personId),
+      unread: {...state.unread}..remove(personId),
+    );
+    unawaited(_save());
+    unawaited(loadBlocked());
+    showToast('Blocked. You will not see each other.');
+    return true;
+  }
+
+  Future<void> unblockPerson(String personId) async {
+    final done = await _change(() async {
+      await _api.unblockUser(personId);
+      return null;
+    }, failed: 'Not unblocked.');
+    if (done == null) return;
+    state = state.copyWith(
+      blocked: state.blocked.where((b) => b.id != personId).toList(),
+    );
+    showToast('Unblocked');
+    unawaited(sync());
   }
 
   void showNotification(AppNotificationData data) {
@@ -1422,51 +1735,53 @@ class AppNotifier extends Notifier<AppState> {
   }
 
   void showToast(String message) {
+    if (_disposed) return;
     _toastTimer?.cancel();
     state = state.copyWith(currentToast: message);
-    _toastTimer = Timer(const Duration(milliseconds: 2200), () {
+    _toastTimer = Timer(const Duration(milliseconds: 2800), () {
       if (_disposed) return;
       state = state.copyWith(currentToast: null);
     });
   }
 
-  Future<void> signOut() async {
-    _chatPollTimer?.cancel();
-    _liveChat.disconnect();
-    clearLivePeople();
-    _notifTimer?.cancel();
-    _toastTimer?.cancel();
-
+  Future<void> _signOutTo(AppRoute route) async {
+    final request = _api
+        .signOut(pushToken: _push.token)
+        .timeout(const Duration(seconds: 5));
     try {
-      await _api.signOut();
+      await request;
     } catch (_) {
-      // Ignore network errors so local logout always completes
+      // Signing out on this phone must work without a connection too.
     }
-    _backendOnline = false;
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_tokenKey);
-    await prefs.remove(_storageKey);
+    await _endSession();
     if (_disposed) return;
+    state = _freshState(route);
+  }
 
-    state = AppState(route: AppRoute.onboard);
+  Future<void> signOut() async {
+    await _signOutTo(AppRoute.onboard);
     showToast('Signed out');
   }
 
-  Future<void> resetAll() async {
-    _chatPollTimer?.cancel();
-    _liveChat.disconnect();
-    clearLivePeople();
+  Future<void> resetAll() => _signOutTo(AppRoute.splash);
+
+  /// Returns null when the account is gone, otherwise what went wrong.
+  Future<String?> deleteAccount(String password) async {
     try {
-      await _api.signOut();
-    } catch (_) {}
-    _backendOnline = false;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_tokenKey);
-    await prefs.remove(_storageKey);
-    if (_disposed) return;
-    state = AppState(route: AppRoute.splash);
+      await _api.deleteAccount(password);
+    } catch (error) {
+      return _reason(error);
+    }
+    await _endSession();
+    if (_disposed) return null;
+    onSessionEnded?.call();
+    state = _freshState(AppRoute.onboard);
+    showToast('Your account is deleted');
+    return null;
   }
 }
+
+/// Replaced in tests to answer without a server.
+final apiClientProvider = Provider<ApiClient>((_) => ApiClient());
 
 final appProvider = NotifierProvider<AppNotifier, AppState>(AppNotifier.new);

@@ -1,5 +1,7 @@
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
+
 import '../models/models.dart';
 import '../theme/app_theme.dart';
 import 'illustrations.dart';
@@ -113,7 +115,9 @@ class BrewButton extends StatelessWidget {
       BrewButtonVariant.dark => AppColors.esp,
       BrewButtonVariant.ghost => AppColors.surface,
     };
-    final fg = variant == BrewButtonVariant.ghost ? AppColors.ink : Colors.white;
+    final fg = variant == BrewButtonVariant.ghost
+        ? AppColors.ink
+        : Colors.white;
     final h = small ? 42.0 : 54.0;
     final r = small ? 14.0 : 18.0;
 
@@ -129,7 +133,9 @@ class BrewButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(r),
-            border: variant == BrewButtonVariant.ghost ? Border.all(color: AppColors.line) : null,
+            border: variant == BrewButtonVariant.ghost
+                ? Border.all(color: AppColors.line)
+                : null,
             boxShadow: variant == BrewButtonVariant.primary && onTap != null
                 ? [
                     BoxShadow(
@@ -274,7 +280,11 @@ class BrewBottomNav extends StatelessWidget {
                             ),
                           ],
                         ),
-                        child: const Icon(Icons.add_rounded, color: Colors.white, size: 26),
+                        child: const Icon(
+                          Icons.add_rounded,
+                          color: Colors.white,
+                          size: 26,
+                        ),
                       ),
                     ),
                   ),
@@ -349,7 +359,10 @@ class _NavItem extends StatelessWidget {
                 top: 8,
                 right: 14,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.brand,
                     borderRadius: BorderRadius.circular(999),
@@ -401,11 +414,16 @@ class InAppNotificationBanner extends StatelessWidget {
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.88),
                   borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.7)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.7),
+                  ),
                   boxShadow: [
                     BoxShadow(
                       color: AppColors.esp.withValues(alpha: 0.25),
@@ -432,7 +450,10 @@ class InAppNotificationBanner extends StatelessWidget {
                             ),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(4),
-                              child: Image.asset('assets/brand/brewnear-app-icon.png', fit: BoxFit.cover),
+                              child: Image.asset(
+                                'assets/brand/brewnear-app-icon.png',
+                                fit: BoxFit.cover,
+                              ),
                             ),
                           ),
                         ),
@@ -457,14 +478,21 @@ class InAppNotificationBanner extends StatelessWidget {
                             data.body,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, color: AppColors.ink2),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.ink2,
+                            ),
                           ),
                         ],
                       ),
                     ),
                     const Text(
                       'now',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.muted),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.muted,
+                      ),
                     ),
                   ],
                 ),
@@ -528,7 +556,8 @@ class _ShimmerData extends InheritedWidget {
   }
 
   @override
-  bool updateShouldNotify(_ShimmerData oldWidget) => oldWidget.progress != progress;
+  bool updateShouldNotify(_ShimmerData oldWidget) =>
+      oldWidget.progress != progress;
 }
 
 class ShimmerScope extends StatefulWidget {
@@ -540,7 +569,8 @@ class ShimmerScope extends StatefulWidget {
   State<ShimmerScope> createState() => _ShimmerScopeState();
 }
 
-class _ShimmerScopeState extends State<ShimmerScope> with SingleTickerProviderStateMixin {
+class _ShimmerScopeState extends State<ShimmerScope>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
 
   @override

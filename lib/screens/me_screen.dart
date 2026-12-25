@@ -1,18 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../models/models.dart';
+
 import '../state/app_state.dart';
+import '../services/social_links.dart';
+import '../sheets/account_dialogs.dart';
+import '../sheets/safety_actions.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/illustrations.dart';
 
 class MeScreen extends ConsumerWidget {
   final VoidCallback onOpenPrivacy;
+  final VoidCallback onOpenSaved;
 
   const MeScreen({
     super.key,
     required this.onOpenPrivacy,
+    required this.onOpenSaved,
   });
 
   @override
@@ -29,9 +34,16 @@ class MeScreen extends ConsumerWidget {
             children: [
               const Text(
                 'Profile',
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.6),
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.6,
+                ),
               ),
-              AppIconButton(icon: Icons.verified_user_outlined, onTap: onOpenPrivacy),
+              AppIconButton(
+                icon: Icons.verified_user_outlined,
+                onTap: onOpenPrivacy,
+              ),
             ],
           ),
         ),
@@ -48,13 +60,28 @@ class MeScreen extends ConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(me.name, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+                        Flexible(
+                          child: Text(
+                            me.name,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 23,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                         const SizedBox(width: 6),
-                        const VerifiedBadge(size: 19),
+                        if (me.emailVerified) const VerifiedBadge(size: 19),
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Text('${me.role} at ${me.co}', style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+                    Text(
+                      '${me.role} at ${me.co}',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppColors.muted,
+                      ),
+                    ),
                     const SizedBox(height: 10),
                     Container(
                       padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
@@ -69,12 +96,18 @@ class MeScreen extends ConsumerWidget {
                           Container(
                             width: 8,
                             height: 8,
-                            decoration: const BoxDecoration(color: AppColors.ok, shape: BoxShape.circle),
+                            decoration: const BoxDecoration(
+                              color: AppColors.ok,
+                              shape: BoxShape.circle,
+                            ),
                           ),
                           const SizedBox(width: 7),
                           Text(
-                            state.currentLocationName ?? '${buildingByIndex(me.buildingIndex).name}, floor 8',
-                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                            state.activeLocationName,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ],
                       ),
@@ -84,17 +117,27 @@ class MeScreen extends ConsumerWidget {
                       Text(
                         me.bio,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 13.5, height: 1.45, color: AppColors.ink2),
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          height: 1.45,
+                          color: AppColors.ink2,
+                        ),
                       ),
                     ],
                     const SizedBox(height: 14),
                     Row(
                       children: [
-                        _stat('${11 + state.accepted.length}', 'Coffees'),
+                        _stat(
+                          '${me.coffees > state.accepted.length ? me.coffees : state.accepted.length}',
+                          'Coffees',
+                        ),
                         const SizedBox(width: 8),
                         _stat('${state.joined.length}', 'Communities'),
                         const SizedBox(width: 8),
-                        _stat('${4 + state.userPosts.length}', 'Posts'),
+                        _stat(
+                          '${state.userPosts.where((p) => p.pid == me.id).length}',
+                          'Posts',
+                        ),
                       ],
                     ),
                   ],
@@ -102,7 +145,10 @@ class MeScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 14),
               AppCard(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 4,
+                ),
                 child: Column(
                   children: [
                     _socialRow(
@@ -111,7 +157,7 @@ class MeScreen extends ConsumerWidget {
                       const Color(0xFFE8F0FB),
                       'LinkedIn',
                       me.linkedin,
-                      'https://www.linkedin.com/in/${me.linkedin}',
+                      socialUri('li', me.linkedin),
                       notifier.openEditProfile,
                     ),
                     const Divider(height: 1, color: AppColors.line),
@@ -121,7 +167,7 @@ class MeScreen extends ConsumerWidget {
                       const Color(0xFFFBE6F0),
                       'Instagram',
                       me.instagram,
-                      'https://www.instagram.com/${me.instagram}',
+                      socialUri('ig', me.instagram),
                       notifier.openEditProfile,
                     ),
                     const Divider(height: 1, color: AppColors.line),
@@ -131,7 +177,17 @@ class MeScreen extends ConsumerWidget {
                       const Color(0xFFFDE5E5),
                       'YouTube',
                       me.youtube,
-                      'https://www.youtube.com/${me.youtube}',
+                      socialUri('yt', me.youtube),
+                      notifier.openEditProfile,
+                    ),
+                    const Divider(height: 1, color: AppColors.line),
+                    _socialRow(
+                      'f',
+                      const Color(0xFF1877F2),
+                      const Color(0xFFE8F0FB),
+                      'Facebook',
+                      me.facebook,
+                      socialUri('fb', me.facebook),
                       notifier.openEditProfile,
                     ),
                   ],
@@ -139,7 +195,10 @@ class MeScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 14),
               AppCard(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 4,
+                ),
                 child: Column(
                   children: [
                     _actionRow(
@@ -147,16 +206,47 @@ class MeScreen extends ConsumerWidget {
                       iconColor: AppColors.brandDeep,
                       iconBg: AppColors.brandSoft,
                       title: 'Edit profile',
-                      sub: 'Name, designation, building, socials',
+                      sub: 'Name, designation, about, social links',
                       onTap: notifier.openEditProfile,
                     ),
                     const Divider(height: 1, color: AppColors.line),
+                    _actionRow(
+                      icon: Icons.bookmark_border_rounded,
+                      iconColor: AppColors.brandDeep,
+                      iconBg: AppColors.brandSoft,
+                      title: 'Saved posts',
+                      sub:
+                          '${state.allPosts.where((p) => state.saved[p.id] == true).length} saved',
+                      onTap: onOpenSaved,
+                    ),
+                    const Divider(height: 1, color: AppColors.line),
+                    if (state.emailEnabled && !me.emailVerified) ...[
+                      _actionRow(
+                        icon: Icons.mark_email_read_outlined,
+                        iconColor: AppColors.brandDeep,
+                        iconBg: AppColors.brandSoft,
+                        title: 'Verify your email',
+                        sub: 'Get the verified badge',
+                        onTap: () async {
+                          if (await notifier.sendVerifyCode() &&
+                              context.mounted) {
+                            await showDialog<void>(
+                              context: context,
+                              builder: (_) => const VerifyEmailDialog(),
+                            );
+                          }
+                        },
+                      ),
+                      const Divider(height: 1, color: AppColors.line),
+                    ],
                     _actionRow(
                       icon: Icons.visibility_outlined,
                       iconColor: AppColors.ok,
                       iconBg: AppColors.okBg,
                       title: 'Privacy and visibility',
-                      sub: state.visibleOnRadar ? 'Visible on the radar' : 'Hidden from the radar',
+                      sub: state.visibleOnRadar
+                          ? 'Visible on the radar'
+                          : 'Hidden from the radar',
                       onTap: onOpenPrivacy,
                     ),
                     const Divider(height: 1, color: AppColors.line),
@@ -184,7 +274,10 @@ class MeScreen extends ConsumerWidget {
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.canvas,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Text('Sign out?', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: const Text(
+          'Sign out?',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
         content: const Text(
           'You will be logged out on this device and your session token will be revoked.',
           style: TextStyle(fontSize: 14, color: AppColors.ink2),
@@ -192,7 +285,10 @@ class MeScreen extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.muted)),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: AppColors.muted),
+            ),
           ),
           TextButton(
             onPressed: () {
@@ -201,7 +297,10 @@ class MeScreen extends ConsumerWidget {
             },
             child: const Text(
               'Sign out',
-              style: TextStyle(color: Color(0xFFDD3333), fontWeight: FontWeight.w800),
+              style: TextStyle(
+                color: Color(0xFFDD3333),
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ],
@@ -220,8 +319,14 @@ class MeScreen extends ConsumerWidget {
         ),
         child: Column(
           children: [
-            Text(v, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-            Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+            Text(
+              v,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 11.5, color: AppColors.muted),
+            ),
           ],
         ),
       ),
@@ -234,16 +339,16 @@ class MeScreen extends ConsumerWidget {
     Color bg,
     String title,
     String val,
-    String url,
+    Uri? url,
     VoidCallback onEdit,
   ) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        if (val.isEmpty) {
+        if (url == null) {
           onEdit();
         } else {
-          launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+          launchUrl(url, mode: LaunchMode.externalApplication);
         }
       },
       child: Padding(
@@ -253,17 +358,35 @@ class MeScreen extends ConsumerWidget {
             Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(11)),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(11),
+              ),
               alignment: Alignment.center,
-              child: Text(badge, style: TextStyle(color: fg, fontWeight: FontWeight.w800)),
+              child: Text(
+                badge,
+                style: TextStyle(color: fg, fontWeight: FontWeight.w800),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-                  Text(val.isEmpty ? 'Not linked' : val, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    val.isEmpty ? 'Not linked' : val,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.muted,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -296,7 +419,10 @@ class MeScreen extends ConsumerWidget {
             Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(11)),
+              decoration: BoxDecoration(
+                color: iconBg,
+                borderRadius: BorderRadius.circular(11),
+              ),
               child: Icon(icon, color: iconColor, size: 19),
             ),
             const SizedBox(width: 12),
@@ -304,12 +430,28 @@ class MeScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-                  Text(sub, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    sub,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.muted,
+                    ),
+                  ),
                 ],
               ),
             ),
-            const Icon(Icons.arrow_forward_rounded, color: AppColors.muted, size: 18),
+            const Icon(
+              Icons.arrow_forward_rounded,
+              color: AppColors.muted,
+              size: 18,
+            ),
           ],
         ),
       ),
@@ -334,8 +476,14 @@ class PrivacyScreen extends ConsumerWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  AppIconButton(icon: Icons.chevron_left_rounded, onTap: () => Navigator.of(context).pop()),
-                  const Text('Privacy and visibility', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                  AppIconButton(
+                    icon: Icons.chevron_left_rounded,
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                  const Text(
+                    'Privacy and visibility',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
                   const SizedBox(width: 42),
                 ],
               ),
@@ -345,7 +493,10 @@ class PrivacyScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
                 children: [
                   AppCard(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
                     margin: const EdgeInsets.only(bottom: 12),
                     child: Column(
                       children: [
@@ -374,13 +525,16 @@ class PrivacyScreen extends ConsumerWidget {
                           AppColors.walk,
                           AppColors.walkBg,
                           'Location precision',
-                          'Building only · exact spot never shared',
+                          'Your area to about 100 m · exact spot never saved',
                         ),
                       ],
                     ),
                   ),
                   AppCard(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
                     margin: const EdgeInsets.only(bottom: 12),
                     child: Column(
                       children: [
@@ -389,45 +543,56 @@ class PrivacyScreen extends ConsumerWidget {
                           AppColors.brandDeep,
                           AppColors.brandSoft,
                           'Who can ask me for coffee',
-                          'Verified professionals within 1 km',
+                          'Anyone who finds you on the radar, up to 1 km away',
                         ),
                         const Divider(height: 1, color: AppColors.line),
-                        _infoRow(
+                        _toggleRow(
                           Icons.access_time_rounded,
-                          AppColors.ink2,
-                          const Color(0xFFEFE6DC),
-                          'Coffee hours',
-                          'Weekdays, 11 AM to 7 PM',
+                          AppColors.ok,
+                          AppColors.okBg,
+                          'Open for coffee',
+                          'Shows others you are free to meet now',
+                          state.me.openForCoffee,
+                          (_) => notifier.toggleOpenForCoffee(),
                         ),
                       ],
                     ),
                   ),
                   AppCard(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
                     margin: const EdgeInsets.only(bottom: 12),
                     child: Column(
                       children: [
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: () => notifier.showToast('No blocked people'),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const BlockedPeopleScreen(),
+                              ),
+                            );
+                          },
                           child: _infoRow(
                             Icons.verified_user_outlined,
                             const Color(0xFFDD3333),
                             const Color(0xFFFDE5E5),
                             'Blocked people',
-                            'None',
+                            'See and unblock',
                           ),
                         ),
                         const Divider(height: 1, color: AppColors.line),
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: () => _showReportDialog(context, notifier),
+                          onTap: () => showReportDialog(context, ref),
                           child: _infoRow(
                             Icons.close_rounded,
                             const Color(0xFFDD3333),
                             const Color(0xFFFDE5E5),
                             'Report a problem',
-                            'We review every report within 24 hours',
+                            'Tell us what went wrong',
                           ),
                         ),
                       ],
@@ -439,13 +604,36 @@ class PrivacyScreen extends ConsumerWidget {
                       notifier.resetAll();
                     },
                     child: AppCard(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
                       child: _infoRow(
                         Icons.refresh_rounded,
                         AppColors.brandDeep,
                         AppColors.brandSoft,
                         'Start fresh',
-                        'Clear saved data and see onboarding again',
+                        'Sign out, clear saved data and see onboarding again',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  GestureDetector(
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => const DeleteAccountDialog(),
+                    ),
+                    child: AppCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                      child: _infoRow(
+                        Icons.delete_outline_rounded,
+                        const Color(0xFFDD3333),
+                        const Color(0xFFFDE5E5),
+                        'Delete account',
+                        'Remove your profile and all your data for good',
                       ),
                     ),
                   ),
@@ -474,7 +662,10 @@ class PrivacyScreen extends ConsumerWidget {
           Container(
             width: 36,
             height: 36,
-            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(11)),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(11),
+            ),
             child: Icon(icon, color: ic, size: 19),
           ),
           const SizedBox(width: 12),
@@ -482,12 +673,25 @@ class PrivacyScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-                Text(sub, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  sub,
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
               ],
             ),
           ),
-          Switch.adaptive(value: value, activeTrackColor: AppColors.ok, onChanged: onChanged),
+          Switch.adaptive(
+            value: value,
+            activeTrackColor: AppColors.ok,
+            onChanged: onChanged,
+          ),
         ],
       ),
     );
@@ -501,7 +705,10 @@ class PrivacyScreen extends ConsumerWidget {
           Container(
             width: 36,
             height: 36,
-            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(11)),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(11),
+            ),
             child: Icon(icon, color: ic, size: 19),
           ),
           const SizedBox(width: 12),
@@ -509,8 +716,17 @@ class PrivacyScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-                Text(sub, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  sub,
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
               ],
             ),
           ),
@@ -518,42 +734,64 @@ class PrivacyScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  void _showReportDialog(BuildContext context, AppNotifier notifier) {
-    final ctrl = TextEditingController();
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
+class BlockedPeopleScreen extends ConsumerStatefulWidget {
+  const BlockedPeopleScreen({super.key});
+
+  @override
+  ConsumerState<BlockedPeopleScreen> createState() =>
+      _BlockedPeopleScreenState();
+}
+
+class _BlockedPeopleScreenState extends ConsumerState<BlockedPeopleScreen> {
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() async {
+      await ref.read(appProvider.notifier).loadBlocked();
+      if (mounted) setState(() => _loading = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final blocked = ref.watch(appProvider).blocked;
+    return Scaffold(
+      backgroundColor: AppColors.canvas,
+      appBar: AppBar(
         backgroundColor: AppColors.canvas,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Text('Report a problem', style: TextStyle(fontWeight: FontWeight.w800)),
-        content: TextField(
-          controller: ctrl,
-          maxLines: 3,
-          decoration: InputDecoration(
-            hintText: 'Tell us what went wrong…',
-            filled: true,
-            fillColor: AppColors.surface,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-          ),
+        title: const Text(
+          'Blocked people',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.muted)),
-          ),
-          TextButton(
-            onPressed: () {
-              final text = ctrl.text.trim();
-              Navigator.of(ctx).pop();
-              if (text.isNotEmpty) {
-                notifier.submitReport(text);
-              }
-            },
-            child: const Text('Send', style: TextStyle(color: AppColors.brandDeep, fontWeight: FontWeight.w800)),
-          ),
-        ],
       ),
-    ).then((_) => ctrl.dispose());
+      body: _loading && blocked.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : blocked.isEmpty
+          ? const Center(
+              child: Text(
+                'You have not blocked anyone.',
+                style: TextStyle(color: AppColors.muted),
+              ),
+            )
+          : ListView(
+              children: [
+                for (final person in blocked)
+                  ListTile(
+                    title: Text(person.name),
+                    subtitle: Text(person.role),
+                    trailing: TextButton(
+                      onPressed: () => ref
+                          .read(appProvider.notifier)
+                          .unblockPerson(person.id),
+                      child: const Text('Unblock'),
+                    ),
+                  ),
+              ],
+            ),
+    );
   }
 }

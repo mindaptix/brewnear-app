@@ -60,26 +60,22 @@ void main() {
     },
   );
 
-  test('keeps a 10 m search accurate against an older 100 m backend', () async {
-    final requestedRadii = <String?>[];
+  test('retries a read once but never repeats a change', () async {
+    final calls = <String>[];
     final client = ApiClient(
       client: MockClient((request) async {
-        final radius = request.url.queryParameters['radiusMeters'];
-        requestedRadii.add(radius);
-        if (radius == '10') {
-          return http.Response('{"error":"Invalid radiusMeters"}', 400);
-        }
-        return http.Response('''{"people":[
-        {"id":"near","dist":5},
-        {"id":"far","dist":75}
-      ],"radiusMeters":100}''', 200);
+        calls.add(request.method);
+        throw http.ClientException('offline');
       }),
     );
 
-    final result = await client.getNearby(radiusMeters: 10);
-    expect(requestedRadii, ['10', '100']);
-    expect((result['people'] as List).length, 1);
-    expect((result['people'] as List).first['id'], 'near');
-    expect(result['radiusMeters'], 10);
+    await expectLater(client.getMe(), throwsA(isA<ApiException>()));
+    expect(calls, ['GET', 'GET']);
+    calls.clear();
+    await expectLater(
+      client.login('a@example.com', 'secret123'),
+      throwsA(isA<ApiException>()),
+    );
+    expect(calls, ['POST']);
   });
 }

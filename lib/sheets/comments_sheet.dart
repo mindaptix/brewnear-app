@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/illustrations.dart';
+import 'safety_actions.dart';
 
 class CommentsSheet extends ConsumerStatefulWidget {
   final PostItem post;
@@ -117,6 +118,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                           c.role.isEmpty ? formatAgo(c.ts) : c.role,
                           c.x,
                           state.me,
+                          menu: c.id.isEmpty ? null : _menu(c, state),
                         );
                       }),
                     ],
@@ -195,8 +197,9 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     String name,
     String sub,
     String body,
-    UserProfile me,
-  ) {
+    UserProfile me, {
+    Widget? menu,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -242,8 +245,36 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
               ),
             ),
           ),
+          ?menu,
         ],
       ),
+    );
+  }
+
+  Widget _menu(CommentItem c, AppState state) {
+    final isMine = c.pid == state.me.id;
+    return PopupMenuButton<String>(
+      tooltip: 'Comment options',
+      icon: const Icon(Icons.more_vert_rounded, size: 18),
+      onSelected: (action) {
+        if (action == 'delete') {
+          ref.read(appProvider.notifier).deleteComment(widget.post.id, c.id);
+        } else {
+          showReportDialog(
+            context,
+            ref,
+            targetId: c.pid,
+            postId: widget.post.id,
+            commentId: c.id,
+          );
+        }
+      },
+      itemBuilder: (_) => [
+        if (isMine || widget.post.pid == state.me.id)
+          const PopupMenuItem(value: 'delete', child: Text('Delete comment')),
+        if (!isMine)
+          const PopupMenuItem(value: 'report', child: Text('Report comment')),
+      ],
     );
   }
 }

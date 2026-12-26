@@ -309,6 +309,7 @@ void main() {
     expect(find.text('Designation is required'), findsOneWidget);
     expect(find.text('Company is required'), findsOneWidget);
     expect(find.text('About is required'), findsOneWidget);
+    expect(find.text('Please confirm this to join'), findsOneWidget);
   });
 
   testWidgets('NotificationSheet renders Zepto/Blinkit-style prompt', (

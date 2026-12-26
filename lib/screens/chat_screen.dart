@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/models.dart';
 import '../services/time_slots.dart';
+import '../sheets/plan_sheet.dart';
 import '../sheets/safety_actions.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -28,7 +29,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final ScrollController _scrollCtrl = ScrollController();
   late final AppNotifier _notifier;
 
-  static const _pickLabel = 'Pick a time…';
   static const _quickReplies = [
     'On my way',
     'Running 5 min late',
@@ -79,59 +79,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  void _showRescheduleSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: const BoxDecoration(
-          color: AppColors.canvas,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Reschedule meetup',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 12),
-            ...[...upcomingSlots(), _pickLabel].map((slot) {
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.access_time_rounded,
-                  color: AppColors.brandDeep,
-                ),
-                title: Text(
-                  slot,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                onTap: () async {
-                  Navigator.of(ctx).pop();
-                  final chosen = slot == _pickLabel
-                      ? await pickSlot(context)
-                      : slot;
-                  if (chosen == null || !mounted) return;
-                  if (await _notifier.reschedulePlan(
-                        widget.person.id,
-                        chosen,
-                      ) &&
-                      mounted) {
-                    _send('I moved our meetup to $chosen. Does that work?');
-                  }
-                },
-              );
-            }),
-          ],
-        ),
-      ),
-    );
+  Future<void> _changePlan() async {
+    if (!await showPlanSheet(context, widget.person) || !mounted) return;
+    final plan = ref.read(appProvider).plans[widget.person.id];
+    if (plan != null) {
+      _send('I changed our meetup to ${plan.summary}. Does that work?');
+    }
   }
 
   void _showPlusActions() {
+    final upcoming =
+        ref.read(appProvider).plans[widget.person.id]?.upcoming == true;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -167,21 +125,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 );
               },
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(
-                Icons.access_time_rounded,
-                color: AppColors.brandDeep,
+            if (upcoming || ref.read(appProvider).canAsk(widget.person.id))
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.access_time_rounded,
+                  color: AppColors.brandDeep,
+                ),
+                title: Text(
+                  upcoming ? 'Change time or place' : 'Ask to meet again',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  upcoming
+                      ? _changePlan()
+                      : showAskSheet(context, widget.person);
+                },
               ),
-              title: const Text(
-                'Reschedule time',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                _showRescheduleSheet();
-              },
-            ),
           ],
         ),
       ),
@@ -200,9 +161,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     final p = widget.person;
     final ms = state.chat[p.id] ?? [];
-    final plan = state.plans[p.id] ?? ['coffee', ''];
-    final k = kindById(plan[0]);
-    final place = state.planPlaces[p.id] ?? '';
+    final plan = state.plans[p.id] ?? const MeetPlan();
+    final k = kindById(plan.kind);
+    final planTitle = plan.upcoming
+        ? '${k.label} accepted'
+        : plan.status == 'cancelled'
+        ? '${k.label} cancelled'
+        : plan.needsAnswer
+        ? 'Did you meet?'
+        : 'Last ${k.label.toLowerCase()}';
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
@@ -271,25 +238,42 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     onSelected: (val) {
                       if (val == 'profile') {
                         widget.onOpenPerson();
-                      } else if (val == 'reschedule') {
-                        _showRescheduleSheet();
+                      } else if (val == 'change') {
+                        _changePlan();
+                      } else if (val == 'cancel') {
+                        confirmCancelPlan(context, ref, p);
+                      } else if (val == 'ask') {
+                        showAskSheet(context, p);
                       } else if (val == 'report') {
                         showReportDialog(context, ref, person: p);
                       } else if (val == 'block') {
                         _block();
                       }
                     },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
                         value: 'profile',
                         child: Text('View profile'),
                       ),
-                      PopupMenuItem(
-                        value: 'reschedule',
-                        child: Text('Reschedule time'),
+                      if (plan.upcoming) ...const [
+                        PopupMenuItem(
+                          value: 'change',
+                          child: Text('Change time or place'),
+                        ),
+                        PopupMenuItem(
+                          value: 'cancel',
+                          child: Text('Cancel plan'),
+                        ),
+                      ] else if (state.canAsk(p.id))
+                        const PopupMenuItem(
+                          value: 'ask',
+                          child: Text('Ask to meet again'),
+                        ),
+                      const PopupMenuItem(
+                        value: 'report',
+                        child: Text('Report'),
                       ),
-                      PopupMenuItem(value: 'report', child: Text('Report')),
-                      PopupMenuItem(value: 'block', child: Text('Block')),
+                      const PopupMenuItem(value: 'block', child: Text('Block')),
                     ],
                   ),
                 ],
@@ -334,17 +318,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${k.label} accepted',
+                                planTitle,
                                 style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
                               Text(
-                                [
-                                  plan[1],
-                                  place,
-                                ].where((t) => t.isNotEmpty).join(' · '),
+                                plan.summary,
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   color: AppColors.ink2,
@@ -353,6 +334,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             ],
                           ),
                         ),
+                        if (plan.needsAnswer) ...[
+                          TextButton(
+                            onPressed: () => _notifier.answerMet(p.id, false),
+                            child: const Text('No'),
+                          ),
+                          TextButton(
+                            onPressed: () => _notifier.answerMet(p.id, true),
+                            child: const Text('Yes'),
+                          ),
+                        ],
                       ],
                     ),
                   ),

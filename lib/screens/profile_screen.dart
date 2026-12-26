@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../services/share_helper.dart';
 import '../services/social_links.dart';
+import '../sheets/plan_sheet.dart';
 import '../state/app_state.dart';
 import '../sheets/safety_actions.dart';
 import '../theme/app_theme.dart';
@@ -510,10 +511,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           '${p.co} · Current',
                         ),
                       ...p.past
-                          .where((x) => x.company.isNotEmpty)
+                          .where((x) => x.title.isNotEmpty)
                           .map(
                             (x) => _xpRow(
-                              x.company[0],
+                              x.title[0].toUpperCase(),
                               AppColors.muted,
                               x.title,
                               x.company,
@@ -547,19 +548,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               child: SafeArea(
                 top: false,
                 child: acc
-                    ? BrewButton(
-                        label: 'Message ${p.firstName}',
-                        icon: Icons.chat_bubble_outline_rounded,
-                        fullWidth: true,
-                        onTap: widget.onOpenChat,
+                    ? Row(
+                        children: [
+                          Expanded(
+                            child: BrewButton(
+                              label: 'Message',
+                              icon: Icons.chat_bubble_outline_rounded,
+                              fullWidth: true,
+                              onTap: widget.onOpenChat,
+                            ),
+                          ),
+                          if (state.canAsk(p.id)) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: BrewButton(
+                                label: 'Meet again',
+                                icon: Icons.coffee_rounded,
+                                variant: BrewButtonVariant.ghost,
+                                fullWidth: true,
+                                onTap: () => showAskSheet(context, p),
+                              ),
+                            ),
+                          ],
+                        ],
                       )
                     : sentKind != null
                     ? BrewButton(
-                        label: '${kindById(sentKind).label} request sent',
-                        icon: Icons.access_time_rounded,
+                        label:
+                            'Take back ${kindById(sentKind).label.toLowerCase()} request',
+                        icon: Icons.undo_rounded,
                         variant: BrewButtonVariant.ghost,
                         fullWidth: true,
-                        onTap: null,
+                        onTap: () => ref
+                            .read(appProvider.notifier)
+                            .withdrawRequest(p.id),
                       )
                     : BrewButton(
                         label: 'Ask for coffee',

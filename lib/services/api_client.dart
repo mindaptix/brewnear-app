@@ -172,6 +172,7 @@ class ApiClient {
     required String co,
     required String bio,
     required int buildingIndex,
+    bool acceptedTerms = false,
   }) async {
     final data = await _post('/api/auth/register', {
       'email': email,
@@ -181,6 +182,7 @@ class ApiClient {
       'co': co,
       'bio': bio,
       'buildingIndex': buildingIndex,
+      'acceptedTerms': acceptedTerms,
     });
     token = data['token'] as String?;
     return data;
@@ -248,6 +250,8 @@ class ApiClient {
     }
   }
 
+  Future<Map<String, dynamic>> acceptTerms() => _post('/api/me/accept-terms');
+
   Future<Map<String, dynamic>> getMe() => _get('/api/me');
 
   Future<Map<String, dynamic>> updateMe(Map<String, dynamic> fields) =>
@@ -308,13 +312,20 @@ class ApiClient {
     required String toUserId,
     required String kind,
     required String slot,
+    DateTime? at,
+    String place = '',
     String note = '',
   }) => _post('/api/requests', {
     'toUserId': toUserId,
     'kind': kind,
     'slot': slot,
+    'slotAt': ?at?.millisecondsSinceEpoch,
+    'place': place,
     'note': note,
   });
+
+  Future<void> withdrawRequest(String personId) =>
+      _delete('/api/requests/$personId');
 
   Future<Map<String, dynamic>> acceptRequest(String personId) =>
       _post('/api/requests/$personId/accept');
@@ -325,8 +336,21 @@ class ApiClient {
   Future<Map<String, dynamic>> getUpcomingPlans() =>
       _get('/api/plans/upcoming');
 
-  Future<Map<String, dynamic>> reschedulePlan(String personId, String slot) =>
-      _patch('/api/plans/$personId', {'slot': slot});
+  Future<Map<String, dynamic>> changePlan(
+    String personId, {
+    required String slot,
+    DateTime? at,
+    String? place,
+  }) => _patch('/api/plans/$personId', {
+    'slot': slot,
+    'slotAt': ?at?.millisecondsSinceEpoch,
+    'place': ?place,
+  });
+
+  Future<void> cancelPlan(String personId) => _delete('/api/plans/$personId');
+
+  Future<void> answerMet(String personId, bool met) =>
+      _post('/api/plans/$personId/met', {'met': met});
 
   Future<Map<String, dynamic>> getMessages(String personId) =>
       _get('/api/chats/$personId/messages');
@@ -334,7 +358,26 @@ class ApiClient {
   Future<Map<String, dynamic>> sendMessage(String personId, String text) =>
       _post('/api/chats/$personId/messages', {'text': text});
 
-  Future<Map<String, dynamic>> getPosts() => _get('/api/posts');
+  /// One page of posts, newest first. Without a filter this is the home feed.
+  Future<Map<String, dynamic>> getPosts({
+    String? before,
+    String? communityId,
+    bool savedOnly = false,
+  }) {
+    final params = {
+      'before': ?before,
+      'communityId': ?communityId,
+      if (savedOnly) 'saved': 'true',
+    };
+    return _get(
+      params.isEmpty
+          ? '/api/posts'
+          : '/api/posts?${Uri(queryParameters: params).query}',
+    );
+  }
+
+  Future<Map<String, dynamic>> getPost(String postId) =>
+      _get('/api/posts/${Uri.encodeComponent(postId)}');
 
   Future<void> deletePost(String postId) =>
       _delete('/api/posts/${Uri.encodeComponent(postId)}');
@@ -370,6 +413,21 @@ class ApiClient {
   Future<Map<String, dynamic>> addComment(String postId, String text) =>
       _post('/api/posts/$postId/comments', {'text': text});
 
+  Future<void> deleteComment(String postId, String commentId) =>
+      _delete('/api/posts/$postId/comments/$commentId');
+
+  Future<Map<String, dynamic>> getCommunity(String commId) =>
+      _get('/api/communities/$commId');
+
+  Future<Map<String, dynamic>> createCommunity({
+    required String name,
+    required String about,
+    String when = '',
+  }) => _post('/api/communities', {'name': name, 'about': about, 'when': when});
+
+  Future<void> deleteCommunity(String commId) =>
+      _delete('/api/communities/$commId');
+
   Future<Map<String, dynamic>> getCommunities({String query = ''}) {
     final q = query.trim().isEmpty
         ? ''
@@ -384,9 +442,15 @@ class ApiClient {
     required String reason,
     String details = '',
     String? targetId,
+    String? postId,
+    String? commentId,
+    String? communityId,
   }) => _post('/api/safety/reports', {
     'reason': reason,
     'details': details,
     'targetId': ?targetId,
+    'postId': ?postId,
+    'commentId': ?commentId,
+    'communityId': ?communityId,
   });
 }

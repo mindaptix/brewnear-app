@@ -46,9 +46,8 @@ class _MatchScreenState extends ConsumerState<MatchScreen>
   Widget build(BuildContext context) {
     final state = ref.watch(appProvider);
     final p = widget.person;
-    final kindId = state.matchKind.isNotEmpty ? state.matchKind[0] : 'coffee';
-    final slot = state.matchKind.length > 1 ? state.matchKind[1] : '';
-    final k = kindById(kindId);
+    final plan = state.plans[p.id] ?? const MeetPlan();
+    final k = kindById(plan.kind);
 
     return Scaffold(
       backgroundColor: AppColors.esp,
@@ -154,16 +153,16 @@ class _MatchScreenState extends ConsumerState<MatchScreen>
                   ),
                   child: Column(
                     children: [
-                      _ticketRow(Icons.access_time_rounded, 'When', slot),
+                      _ticketRow(Icons.access_time_rounded, 'When', plan.slot),
                       Divider(
                         height: 1,
                         color: Colors.white.withValues(alpha: 0.08),
                       ),
-                      if ((state.planPlaces[p.id] ?? '').isNotEmpty)
+                      if (plan.place.isNotEmpty)
                         _ticketRow(
                           Icons.location_on_outlined,
                           'Where',
-                          state.planPlaces[p.id]!,
+                          plan.place,
                         ),
                     ],
                   ),

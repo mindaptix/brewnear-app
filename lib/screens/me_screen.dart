@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/legal_links.dart';
 import '../state/app_state.dart';
 import '../services/social_links.dart';
 import '../sheets/account_dialogs.dart';
@@ -206,7 +207,7 @@ class MeScreen extends ConsumerWidget {
                       iconColor: AppColors.brandDeep,
                       iconBg: AppColors.brandSoft,
                       title: 'Edit profile',
-                      sub: 'Name, designation, about, social links',
+                      sub: 'Name, designation, skills, past jobs, social links',
                       onTap: notifier.openEditProfile,
                     ),
                     const Divider(height: 1, color: AppColors.line),
@@ -215,8 +216,7 @@ class MeScreen extends ConsumerWidget {
                       iconColor: AppColors.brandDeep,
                       iconBg: AppColors.brandSoft,
                       title: 'Saved posts',
-                      sub:
-                          '${state.allPosts.where((p) => state.saved[p.id] == true).length} saved',
+                      sub: 'Posts you kept for later',
                       onTap: onOpenSaved,
                     ),
                     const Divider(height: 1, color: AppColors.line),
@@ -598,6 +598,29 @@ class PrivacyScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  AppCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
+                    child: Column(
+                      children: [
+                        for (final page in LegalPage.values)
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: page.open,
+                            child: _infoRow(
+                              Icons.description_outlined,
+                              AppColors.brandDeep,
+                              AppColors.brandSoft,
+                              page.title,
+                              'Opens in your browser',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   GestureDetector(
                     onTap: () {
                       Navigator.of(context).pop();

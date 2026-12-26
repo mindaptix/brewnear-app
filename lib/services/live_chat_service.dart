@@ -7,7 +7,9 @@ class LiveChatService {
     'message:new',
     'request:received',
     'request:accepted',
+    'request:withdrawn',
     'plan:rescheduled',
+    'plan:cancelled',
   ];
 
   io.Socket? _socket;

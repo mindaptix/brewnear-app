@@ -39,24 +39,32 @@ Future<bool> confirmBlock(
   return notifier.blockPerson(person.id);
 }
 
-/// Reports a person, one of their posts, or a problem with the app.
+/// Reports a person, something they wrote, or a problem with the app.
 Future<void> showReportDialog(
   BuildContext context,
   WidgetRef ref, {
   Person? person,
   String? targetId,
   String? postId,
+  String? commentId,
+  String? communityId,
 }) => showDialog<void>(
   context: context,
   builder: (_) => _ReportDialog(
     notifier: ref.read(appProvider.notifier),
-    title: postId != null
+    title: commentId != null
+        ? 'Report this comment'
+        : communityId != null
+        ? 'Report this community'
+        : postId != null
         ? 'Report this post'
         : person != null
         ? 'Report ${person.firstName}'
         : 'Report a problem',
     targetId: person?.id ?? targetId,
     postId: postId,
+    commentId: commentId,
+    communityId: communityId,
   ),
 );
 
@@ -65,12 +73,16 @@ class _ReportDialog extends StatefulWidget {
   final String title;
   final String? targetId;
   final String? postId;
+  final String? commentId;
+  final String? communityId;
 
   const _ReportDialog({
     required this.notifier,
     required this.title,
     this.targetId,
     this.postId,
+    this.commentId,
+    this.communityId,
   });
 
   @override
@@ -96,22 +108,25 @@ class _ReportDialogState extends State<_ReportDialog> {
     super.dispose();
   }
 
+  /// Anything but a problem with the app itself.
+  bool get _aboutSomeone =>
+      widget.targetId != null || widget.communityId != null;
+
   Future<void> _send() async {
-    final aboutSomeone = widget.targetId != null;
+    final aboutSomeone = _aboutSomeone;
     if (_details.text.trim().isEmpty &&
         (!aboutSomeone || _reason == _reasons.last)) {
       widget.notifier.showToast('Tell us what happened');
       return;
     }
     setState(() => _busy = true);
-    final post = widget.postId;
     final sent = await widget.notifier.submitReport(
       reason: aboutSomeone ? _reason : 'Problem report',
-      details: [
-        if (post != null) 'Post $post',
-        _details.text.trim(),
-      ].join('\n').trim(),
+      details: _details.text,
       targetId: widget.targetId,
+      postId: widget.postId,
+      commentId: widget.commentId,
+      communityId: widget.communityId,
     );
     if (!mounted) return;
     if (sent) {
@@ -133,7 +148,7 @@ class _ReportDialogState extends State<_ReportDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (widget.targetId != null)
+            if (_aboutSomeone)
               RadioGroup<String>(
                 groupValue: _reason,
                 onChanged: (value) => setState(() => _reason = value!),

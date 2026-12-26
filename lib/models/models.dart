@@ -24,6 +24,11 @@ class PastRole {
   final String company;
 
   const PastRole(this.title, this.company);
+
+  Map<String, dynamic> toJson() => {'title': title, 'company': company};
+
+  factory PastRole.fromJson(Map<dynamic, dynamic> j) =>
+      PastRole(j['title']?.toString() ?? '', j['company']?.toString() ?? '');
 }
 
 class Person {
@@ -91,15 +96,7 @@ class Person {
       soc: socRaw.map((k, v) => MapEntry(k, v == true)),
       tags: (j['tags'] as List?)?.map((e) => e.toString()).toList() ?? const [],
       bio: j['bio'] as String? ?? '',
-      past: pastRaw
-          .whereType<Map>()
-          .map(
-            (e) => PastRole(
-              e['title']?.toString() ?? '',
-              e['company']?.toString() ?? '',
-            ),
-          )
-          .toList(),
+      past: pastRaw.whereType<Map>().map(PastRole.fromJson).toList(),
       coffees: j['coffees'] as int? ?? 0,
       open: j['open'] as bool? ?? true,
       hasPhotoAsset: j['hasPhotoAsset'] as bool? ?? false,
@@ -131,6 +128,15 @@ class Community {
   final String sc;
   final String about;
 
+  /// The building it belongs to; empty for communities people started.
+  final String place;
+
+  /// Metres from the person's location, when the server knows both.
+  final int? dist;
+
+  /// Started by the signed-in person.
+  final bool mine;
+
   const Community({
     required this.id,
     required this.name,
@@ -140,6 +146,9 @@ class Community {
     required this.mem,
     required this.sc,
     required this.about,
+    this.place = '',
+    this.dist,
+    this.mine = false,
   });
 
   factory Community.fromJson(Map<String, dynamic> j) => Community(
@@ -151,6 +160,9 @@ class Community {
     mem: (j['mem'] as List? ?? const []).map((e) => e.toString()).toList(),
     sc: j['sc'] as String? ?? 'stage',
     about: j['about'] as String? ?? '',
+    place: j['place'] as String? ?? buildingByIndex(j['b'] as int? ?? 0).name,
+    dist: (j['dist'] as num?)?.round(),
+    mine: j['mine'] == true,
   );
 }
 
@@ -323,6 +335,7 @@ class ChatMessage {
 }
 
 class CommentItem {
+  final String id;
   final String x;
   final int ts;
   final String pid;
@@ -330,6 +343,7 @@ class CommentItem {
   final String role;
 
   const CommentItem({
+    this.id = '',
     required this.x,
     required this.ts,
     this.pid = '',
@@ -338,6 +352,7 @@ class CommentItem {
   });
 
   Map<String, dynamic> toJson() => {
+    'id': id,
     'x': x,
     'ts': ts,
     'pid': pid,
@@ -346,12 +361,81 @@ class CommentItem {
   };
 
   factory CommentItem.fromJson(Map<String, dynamic> j) => CommentItem(
+    id: j['id'] as String? ?? '',
     x: j['x'] as String,
     ts: j['ts'] as int,
     pid: j['pid'] as String? ?? '',
     name: j['name'] as String? ?? '',
     role: j['role'] as String? ?? '',
   );
+}
+
+/// A meetup between two people. It outlives the meetup, because the chat stays.
+class MeetPlan {
+  final String kind;
+  final String slot;
+  final String place;
+  final DateTime? at;
+  final String status; // 'active', 'cancelled' or 'done'
+  final bool _past;
+
+  const MeetPlan({
+    this.kind = 'coffee',
+    this.slot = '',
+    this.place = '',
+    this.at,
+    this.status = 'active',
+    bool past = false,
+  }) : _past = past;
+
+  /// Over an hour after it started. Plans without a date rely on the server.
+  bool get past =>
+      at?.add(const Duration(hours: 1)).isBefore(DateTime.now()) ?? _past;
+
+  bool get upcoming => status == 'active' && !past;
+
+  /// Time for both to say whether they met.
+  bool get needsAnswer => status == 'active' && past;
+
+  String get summary => [slot, place].where((t) => t.isNotEmpty).join(' · ');
+
+  MeetPlan copyWith({
+    String? slot,
+    String? place,
+    DateTime? at,
+    String? status,
+  }) => MeetPlan(
+    kind: kind,
+    slot: slot ?? this.slot,
+    place: place ?? this.place,
+    at: at ?? this.at,
+    status: status ?? this.status,
+    past: at == null && _past,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'slot': slot,
+    'place': place,
+    'slotAt': at?.millisecondsSinceEpoch,
+    'status': status,
+    'past': _past,
+  };
+
+  factory MeetPlan.fromJson(Map<String, dynamic> j) {
+    final at = j['slotAt'];
+    return MeetPlan(
+      kind: j['kind'] as String? ?? 'coffee',
+      slot: j['slot'] as String? ?? '',
+      place: j['place'] as String? ?? '',
+      // The app cache and the plan list use milliseconds, a new plan uses text.
+      at: at is int
+          ? DateTime.fromMillisecondsSinceEpoch(at)
+          : DateTime.tryParse(at?.toString() ?? '')?.toLocal(),
+      status: j['status'] as String? ?? 'active',
+      past: j['past'] == true,
+    );
+  }
 }
 
 class MeetKind {
@@ -381,6 +465,9 @@ class UserProfile {
   bool emailVerified;
   bool openForCoffee;
   int coffees;
+  bool termsAccepted;
+  List<String> tags;
+  List<PastRole> past;
 
   UserProfile({
     this.id = '',
@@ -398,6 +485,9 @@ class UserProfile {
     this.emailVerified = false,
     this.openForCoffee = true,
     this.coffees = 0,
+    this.termsAccepted = true,
+    this.tags = const [],
+    this.past = const [],
   });
 
   String get firstName =>
@@ -444,6 +534,9 @@ class UserProfile {
     emailVerified: emailVerified ?? this.emailVerified,
     openForCoffee: openForCoffee ?? this.openForCoffee,
     coffees: coffees ?? this.coffees,
+    termsAccepted: termsAccepted,
+    tags: tags,
+    past: past,
   );
 
   Map<String, dynamic> toJson() => {
@@ -462,6 +555,9 @@ class UserProfile {
     'emailVerified': emailVerified,
     'openForCoffee': openForCoffee,
     'coffees': coffees,
+    'termsAccepted': termsAccepted,
+    'tags': tags,
+    'past': past.map((e) => e.toJson()).toList(),
   };
 
   factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
@@ -484,6 +580,13 @@ class UserProfile {
                 as num?)
             ?.toInt() ??
         0,
+    // Missing means a server that does not ask for it yet.
+    termsAccepted: j['termsAccepted'] != false,
+    tags: (j['tags'] as List? ?? const []).map((e) => e.toString()).toList(),
+    past: (j['past'] as List? ?? const [])
+        .whereType<Map>()
+        .map(PastRole.fromJson)
+        .toList(),
   );
 }
 
@@ -526,7 +629,7 @@ const List<MeetKind> kMeetKinds = [
   MeetKind(
     'chai',
     'Chai',
-    'Tapri break downstairs',
+    'A quick tapri break',
     AppColors.chai,
     AppColors.chaiBg,
     Icons.eco_rounded,

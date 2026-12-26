@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:app_links/app_links.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +25,7 @@ import 'screens/saved_posts_screen.dart';
 import 'screens/setup_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/splash_screen.dart';
+import 'screens/terms_screen.dart';
 import 'sheets/ask_sheet.dart';
 import 'sheets/comments_sheet.dart';
 import 'sheets/composer_sheet.dart';
@@ -32,14 +35,29 @@ import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'widgets/common_widgets.dart';
 
+/// Sends crashes of released builds to Firebase, without any account details.
+void _reportCrashes() {
+  final crashlytics = FirebaseCrashlytics.instance;
+  unawaited(crashlytics.setCrashlyticsCollectionEnabled(kReleaseMode));
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    crashlytics.recordFlutterFatalError(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    crashlytics.recordError(error, stack, fatal: true);
+    return true;
+  };
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+    _reportCrashes();
   } catch (error) {
-    // Only push notifications need Firebase; the rest of the app must open.
+    // Only notifications and crash reports need Firebase; the rest of the app must open.
     debugPrint('Firebase did not start: $error');
   }
   SystemChrome.setSystemUIOverlayStyle(
@@ -128,6 +146,14 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
       _openChat(p);
       return;
     }
+    if (state.inReq[p.id] == 'wait') {
+      _navKey.currentState?.popUntil((route) => route.isFirst);
+      ref.read(appProvider.notifier)
+        ..setReqTab('in')
+        ..setTab(2)
+        ..showToast('${p.firstName} already asked you');
+      return;
+    }
     if (state.sent[p.id] != null) {
       _openPerson(p);
       return;
@@ -183,8 +209,12 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
   void _openCommunityDetail(Community c) {
     _navKey.currentState?.push(
       MaterialPageRoute(
-        builder: (_) =>
-            CommunityDetailScreen(community: c, onOpenPerson: _openPerson),
+        builder: (_) => CommunityDetailScreen(
+          community: c,
+          onOpenPerson: _openPerson,
+          onOpenPost: _openPost,
+          onCompose: () => _openComposer(c.id),
+        ),
       ),
     );
   }
@@ -195,14 +225,14 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
     );
   }
 
-  void _openComposer() {
+  void _openComposer([String communityId = '']) {
     final ctx = _navKey.currentContext;
     if (ctx == null) return;
     showModalBottomSheet(
       context: ctx,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const ComposerSheet(),
+      builder: (_) => ComposerSheet(communityId: communityId),
     );
   }
 
@@ -289,6 +319,7 @@ class _BrewNearAppState extends ConsumerState<BrewNearApp> {
         AppRoute.onboard => const OnboardingScreen(),
         AppRoute.setup => const SetupScreen(),
         AppRoute.signIn => const SignInScreen(),
+        AppRoute.main when !state.me.termsAccepted => const TermsScreen(),
         AppRoute.main => _MainShell(
           onOpenPerson: _openPerson,
           onAskPerson: _openAskSheet,

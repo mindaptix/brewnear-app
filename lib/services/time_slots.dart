@@ -18,18 +18,21 @@ String formatDay(DateTime t) =>
 String formatSlot(DateTime t) => '${formatDay(t)}, ${formatClock(t)}';
 
 /// The next few sensible meeting times, never in the past.
-List<String> upcomingSlots([DateTime? from]) {
+List<DateTime> upcomingTimes([DateTime? from]) {
   final now = from ?? DateTime.now();
   final earliest = now.add(const Duration(minutes: 30));
   return [
     for (var day = 0; day < 3; day++)
       for (final (hour, minute) in const [(11, 0), (13, 0), (16, 30), (18, 0)])
         DateTime(now.year, now.month, now.day + day, hour, minute),
-  ].where((t) => t.isAfter(earliest)).take(5).map(formatSlot).toList();
+  ].where((t) => t.isAfter(earliest)).take(5).toList();
 }
 
+List<String> upcomingSlots([DateTime? from]) =>
+    upcomingTimes(from).map(formatSlot).toList();
+
 /// Lets the person choose any time in the next 30 days. Null when cancelled.
-Future<String?> pickSlot(BuildContext context) async {
+Future<DateTime?> pickSlot(BuildContext context) async {
   final now = DateTime.now();
   final day = await showDatePicker(
     context: context,
@@ -50,5 +53,5 @@ Future<String?> pickSlot(BuildContext context) async {
     );
     return null;
   }
-  return formatSlot(slot);
+  return slot;
 }

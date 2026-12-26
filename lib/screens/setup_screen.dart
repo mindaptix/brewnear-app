@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../models/models.dart';
 import '../services/social_links.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/illustrations.dart';
+import '../widgets/terms_consent.dart';
 
 class SetupScreen extends ConsumerStatefulWidget {
   const SetupScreen({super.key});
@@ -22,6 +24,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   late final TextEditingController _coCtrl;
   late final TextEditingController _bioCtrl;
   late final Map<String, TextEditingController> _socialCtrls;
+  late final TextEditingController _tagsCtrl;
+  late final List<(TextEditingController, TextEditingController)> _jobs;
+  bool _agreed = false;
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final ImagePicker _picker = ImagePicker();
@@ -38,6 +43,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     _roleCtrl = TextEditingController(text: isEditing ? me.role : '');
     _coCtrl = TextEditingController(text: isEditing ? me.co : '');
     _bioCtrl = TextEditingController(text: isEditing ? me.bio : '');
+    _tagsCtrl = TextEditingController(text: me.tags.join(', '));
+    _jobs = [
+      for (final job in me.past)
+        (
+          TextEditingController(text: job.title),
+          TextEditingController(text: job.company),
+        ),
+    ];
     _socialCtrls = {
       'linkedin': TextEditingController(text: me.linkedin),
       'instagram': TextEditingController(text: me.instagram),
@@ -52,6 +65,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     _roleCtrl.dispose();
     _coCtrl.dispose();
     _bioCtrl.dispose();
+    _tagsCtrl.dispose();
+    for (final (title, company) in _jobs) {
+      title.dispose();
+      company.dispose();
+    }
     for (final ctrl in _socialCtrls.values) {
       ctrl.dispose();
     }
@@ -80,9 +98,26 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     return null;
   }
 
+  static List<String> _splitTags(String text) => text
+      .split(',')
+      .map((t) => t.trim())
+      .where((t) => t.isNotEmpty)
+      .toSet()
+      .toList();
+
+  String? _checkTags(String? value) {
+    final tags = _splitTags(value ?? '');
+    if (tags.length > 8) return 'Add up to 8 skills';
+    if (tags.any((t) => t.length > 30)) {
+      return 'Keep each skill under 30 letters';
+    }
+    return null;
+  }
+
   Future<void> _handleSubmit() async {
     setState(() => _submitted = true);
-    if (!(_formKey.currentState?.validate() ?? false)) {
+    final valid = _formKey.currentState?.validate() ?? false;
+    if (!valid || (!ref.read(appProvider).onboarded && !_agreed)) {
       ref
           .read(appProvider.notifier)
           .showToast('Please check the marked fields');
@@ -94,11 +129,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     try {
       if (ref.read(appProvider).onboarded) {
         await notifier.saveProfile({
-          'name': _nameCtrl.text,
-          'role': _roleCtrl.text,
-          'co': _coCtrl.text,
-          'bio': _bioCtrl.text,
-          for (final entry in _socialCtrls.entries) entry.key: entry.value.text,
+          'name': _nameCtrl.text.trim(),
+          'role': _roleCtrl.text.trim(),
+          'co': _coCtrl.text.trim(),
+          'bio': _bioCtrl.text.trim(),
+          'tags': _splitTags(_tagsCtrl.text),
+          'past': [
+            for (final (title, company) in _jobs)
+              if (title.text.trim().isNotEmpty)
+                PastRole(title.text.trim(), company.text.trim()).toJson(),
+          ],
+          for (final entry in _socialCtrls.entries)
+            entry.key: entry.value.text.trim(),
         });
       } else {
         await notifier.register(
@@ -108,6 +150,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           role: _roleCtrl.text,
           co: _coCtrl.text,
           bio: _bioCtrl.text,
+          acceptedTerms: _agreed,
         );
       }
     } catch (error) {
@@ -238,6 +281,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                         ),
                       ),
                       if (s.onboarded) ...[
+                        ..._workFields(),
                         const SizedBox(height: 22),
                         const Text(
                           'Social links',
@@ -298,6 +342,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                               : 'Use at least 6 characters',
                           decoration: _inputDecoration('At least 6 characters'),
                         ),
+                        const SizedBox(height: 12),
+                        TermsConsent(
+                          value: _agreed,
+                          onChanged: (v) => setState(() => _agreed = v),
+                          error: _submitted && !_agreed
+                              ? 'Please confirm this to join'
+                              : null,
+                        ),
                       ],
                     ],
                   ),
@@ -323,6 +375,74 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       ),
     );
   }
+
+  List<Widget> _workFields() => [
+    _fieldLabel('Skills', required: false),
+    TextFormField(
+      controller: _tagsCtrl,
+      validator: _checkTags,
+      decoration: _inputDecoration('e.g. Hiring, Figma, Fundraising'),
+    ),
+    const SizedBox(height: 4),
+    const Text(
+      'Separate them with commas, up to 8.',
+      style: TextStyle(fontSize: 12.5, color: AppColors.muted),
+    ),
+    const SizedBox(height: 22),
+    const Text(
+      'Past jobs',
+      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+    ),
+    for (final job in _jobs)
+      Padding(
+        key: ObjectKey(job),
+        padding: const EdgeInsets.only(top: 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: job.$1,
+                maxLength: 60,
+                validator: (v) =>
+                    (v ?? '').trim().isEmpty && job.$2.text.trim().isNotEmpty
+                    ? 'Add the job title'
+                    : null,
+                decoration: _inputDecoration('Job title')
+                    .copyWith(counterText: ''),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextFormField(
+                controller: job.$2,
+                maxLength: 60,
+                decoration: _inputDecoration('Company')
+                    .copyWith(counterText: ''),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Remove job',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () {
+                setState(() => _jobs.remove(job));
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  job.$1.dispose();
+                  job.$2.dispose();
+                });
+              },
+            ),
+          ],
+        ),
+      ),
+    if (_jobs.length < 5)
+      TextButton.icon(
+        onPressed: () => setState(
+          () => _jobs.add((TextEditingController(), TextEditingController())),
+        ),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Add a past job'),
+      ),
+  ];
 
   Widget _fieldLabel(String label, {bool required = true}) {
     return Padding(

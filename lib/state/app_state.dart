@@ -11,6 +11,7 @@ import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/live_chat_service.dart';
 import '../services/push_service.dart';
+import '../services/time_slots.dart';
 
 enum AppRoute { splash, onboard, setup, signIn, main }
 
@@ -44,15 +45,17 @@ class AppState {
   final Map<String, String> inReq; // personId -> 'wait'|'ok'|'no'
   final Map<String, List<String>> inNotes;
   final Map<String, bool> accepted;
-  final Map<String, List<String>> plans;
-  final Map<String, String> planPlaces;
+  final Map<String, MeetPlan> plans;
 
   // Match celebration context
   final String matchWith;
-  final List<String> matchKind;
 
   // Feed, Likes, Comments, Communities
   final List<PostItem> userPosts;
+
+  /// Where the next page of the feed starts; null when all posts are loaded.
+  final String? postsNext;
+  final bool loadingMorePosts;
   final Map<String, bool> liked;
   final Map<String, bool> saved;
   final Map<String, List<CommentItem>> comments;
@@ -107,10 +110,10 @@ class AppState {
     this.inNotes = const {},
     this.accepted = const {},
     this.plans = const {},
-    this.planPlaces = const {},
     this.matchWith = '',
-    this.matchKind = const [],
     this.userPosts = const [],
+    this.postsNext,
+    this.loadingMorePosts = false,
     this.liked = const {},
     this.saved = const {},
     this.comments = const {},
@@ -134,6 +137,10 @@ class AppState {
        chat = chat ?? defaultChat;
 
   static const Map<String, List<ChatMessage>> defaultChat = {};
+
+  /// True when a new coffee request to this person makes sense.
+  bool canAsk(String personId) =>
+      sent[personId] == null && plans[personId]?.upcoming != true;
 
   int get pendingReceivedCount => inReq.values.where((v) => v == 'wait').length;
   int get unreadChatsCount => unread.length;
@@ -165,11 +172,11 @@ class AppState {
     Map<String, String>? inReq,
     Map<String, List<String>>? inNotes,
     Map<String, bool>? accepted,
-    Map<String, List<String>>? plans,
-    Map<String, String>? planPlaces,
+    Map<String, MeetPlan>? plans,
     String? matchWith,
-    List<String>? matchKind,
     List<PostItem>? userPosts,
+    Object? postsNext = _unset,
+    bool? loadingMorePosts,
     Map<String, bool>? liked,
     Map<String, bool>? saved,
     Map<String, List<CommentItem>>? comments,
@@ -214,10 +221,12 @@ class AppState {
       inNotes: inNotes ?? this.inNotes,
       accepted: accepted ?? this.accepted,
       plans: plans ?? this.plans,
-      planPlaces: planPlaces ?? this.planPlaces,
       matchWith: matchWith ?? this.matchWith,
-      matchKind: matchKind ?? this.matchKind,
       userPosts: userPosts ?? this.userPosts,
+      postsNext: identical(postsNext, _unset)
+          ? this.postsNext
+          : postsNext as String?,
+      loadingMorePosts: loadingMorePosts ?? this.loadingMorePosts,
       liked: liked ?? this.liked,
       saved: saved ?? this.saved,
       comments: comments ?? this.comments,
@@ -270,6 +279,9 @@ class AppNotifier extends Notifier<AppState> {
   /// Changes at every sign-in and sign-out, so late answers are dropped.
   int _session = 0;
   Future<bool>? _activeSync;
+
+  /// The next feed page replaces older posts instead of joining them.
+  bool _resetFeed = false;
   late ApiClient _api;
   final LiveChatService _liveChat = LiveChatService();
   final PushService _push = PushService();
@@ -337,7 +349,16 @@ class AppNotifier extends Notifier<AppState> {
           saved: _boolMap(data['saved']),
           joined: _boolMap(data['joined']),
           unread: _boolMap(data['unread']),
-          plans: _listMap(data['plans']),
+          plans: data['plans'] is Map
+              ? {
+                  // Older versions kept a list here; the next sync replaces it.
+                  for (final e in (data['plans'] as Map).entries)
+                    if (e.value is Map<String, dynamic>)
+                      e.key as String: MeetPlan.fromJson(
+                        e.value as Map<String, dynamic>,
+                      ),
+                }
+              : null,
           userPosts: data['posts'] is List
               ? (data['posts'] as List)
                     .map((e) => PostItem.fromJson(e as Map<String, dynamic>))
@@ -486,6 +507,13 @@ class AppNotifier extends Notifier<AppState> {
     _activeSync = null;
   });
 
+  /// Loads the feed again from the top, for example at a new location.
+  Future<bool> _reloadFeed() {
+    _resetFeed = true;
+    final running = _activeSync;
+    return running == null ? sync() : running.then((_) => sync());
+  }
+
   Future<bool> _runSync() async {
     if (!_signedIn) return false;
     final session = _session;
@@ -505,6 +533,8 @@ class AppNotifier extends Notifier<AppState> {
       }
     }
 
+    final resetFeed = _resetFeed;
+    _resetFeed = false;
     unawaited(_loadBuildings());
     final results = await Future.wait([
       part(_api.getMe()),
@@ -532,7 +562,7 @@ class AppNotifier extends Notifier<AppState> {
       if (me != null) _applyMe(me);
       if (requests != null) _applyRequests(requests);
       if (plans != null) _applyPlans(plans);
-      if (posts != null) _applyPosts(posts);
+      if (posts != null) _applyPosts(posts, reset: resetFeed);
       if (communities != null) _applyCommunities(communities);
       if (nearby != null) {
         state = state.copyWith(
@@ -596,6 +626,7 @@ class AppNotifier extends Notifier<AppState> {
     m['kind'] as String? ?? 'coffee',
     m['slot'] as String? ?? '',
     m['note'] as String? ?? '',
+    m['place'] as String? ?? '',
   ];
 
   void _applyRequests(Map<String, dynamic> data) {
@@ -615,6 +646,8 @@ class AppNotifier extends Notifier<AppState> {
         in (data['outgoing'] as List? ?? const [])
             .whereType<Map<String, dynamic>>()) {
       _people([m['person']]);
+      // Accepted ones are plans now.
+      if (m['status'] == 'ok') continue;
       final pid = m['personId'] as String;
       sent[pid] = m['kind'] as String? ?? 'coffee';
       outNotes[pid] = _noteOf(m);
@@ -629,31 +662,25 @@ class AppNotifier extends Notifier<AppState> {
 
   void _applyPlans(Map<String, dynamic> data) {
     final accepted = <String, bool>{};
-    final plans = <String, List<String>>{};
-    final places = <String, String>{};
+    final plans = <String, MeetPlan>{};
     for (final m
         in (data['plans'] as List? ?? const [])
             .whereType<Map<String, dynamic>>()) {
       _people([m['person']]);
       final pid = m['personId'] as String;
       accepted[pid] = true;
-      plans[pid] = _noteOf(m).take(2).toList();
-      places[pid] = m['place'] as String? ?? '';
+      plans[pid] = MeetPlan.fromJson(m);
     }
-    state = state.copyWith(
-      accepted: accepted,
-      plans: plans,
-      planPlaces: places,
-    );
+    state = state.copyWith(accepted: accepted, plans: plans);
   }
 
-  void _applyPosts(Map<String, dynamic> data) {
-    final liked = <String, bool>{};
-    final saved = <String, bool>{};
+  /// Reads posts from an answer and keeps which ones are liked and saved.
+  List<PostItem> _readPosts(Object? raw) {
+    final liked = {...state.liked};
+    final saved = {...state.saved};
     final posts = <PostItem>[];
     for (final m
-        in (data['posts'] as List? ?? const [])
-            .whereType<Map<String, dynamic>>()) {
+        in (raw as List? ?? const []).whereType<Map<String, dynamic>>()) {
       final isLiked = m['isLiked'] == true;
       // The screens add this person's own like, so keep it out of the count.
       final post = PostItem.fromJson({
@@ -661,16 +688,79 @@ class AppNotifier extends Notifier<AppState> {
         'likes': (m['likes'] as int? ?? 0) - (isLiked ? 1 : 0),
       });
       posts.add(post);
-      if (isLiked) liked[post.id] = true;
-      if (m['isSaved'] == true) saved[post.id] = true;
+      isLiked ? liked[post.id] = true : liked.remove(post.id);
+      m['isSaved'] == true ? saved[post.id] = true : saved.remove(post.id);
     }
+    state = state.copyWith(liked: liked, saved: saved);
+    return posts;
+  }
+
+  void _applyPosts(Map<String, dynamic> data, {bool reset = false}) {
+    final page = _readPosts(data['posts']);
+    var next = data['next'] as String?;
     // Keep posts that are still uploading at the top.
     final uploading = state.userPosts.where((p) => p.isUploading);
+    final loaded = state.userPosts.where((p) => !p.isUploading).toList();
+    // Keep older pages too, so the list does not jump while someone reads it.
+    var older = const <PostItem>[];
+    if (!reset && next != null) {
+      final overlap = loaded.indexWhere((p) => p.id == page.last.id);
+      if (overlap >= 0 && overlap + 1 < loaded.length) {
+        older = loaded.sublist(overlap + 1);
+        next = state.postsNext;
+      }
+    }
     state = state.copyWith(
-      userPosts: [...uploading, ...posts],
-      liked: liked,
-      saved: saved,
+      userPosts: [...uploading, ...page, ...older],
+      postsNext: next,
     );
+  }
+
+  Future<void> loadMorePosts() async {
+    final before = state.postsNext;
+    if (before == null || state.loadingMorePosts || !_signedIn) return;
+    final session = _session;
+    state = state.copyWith(loadingMorePosts: true);
+    try {
+      final data = await _api.getPosts(before: before);
+      if (_disposed || session != _session) return;
+      // A refresh may have started the list again in the meantime.
+      if (state.postsNext == before) {
+        final known = state.userPosts.map((p) => p.id).toSet();
+        final more = _readPosts(data['posts']);
+        state = state.copyWith(
+          userPosts: [
+            ...state.userPosts,
+            ...more.where((p) => !known.contains(p.id)),
+          ],
+          postsNext: data['next'],
+        );
+      }
+    } catch (error) {
+      if (!_disposed && session == _session) showToast(_reason(error));
+    } finally {
+      if (!_disposed && session == _session) {
+        state = state.copyWith(loadingMorePosts: false);
+      }
+    }
+  }
+
+  /// Posts outside the home feed. Null when they could not be loaded.
+  Future<({List<PostItem> posts, String? next})?> fetchPosts({
+    String? communityId,
+    bool savedOnly = false,
+    String? before,
+  }) async {
+    final data = await _change(
+      () => _api.getPosts(
+        communityId: communityId,
+        savedOnly: savedOnly,
+        before: before,
+      ),
+      failed: 'Could not load posts.',
+    );
+    if (data == null) return null;
+    return (posts: _readPosts(data['posts']), next: data['next'] as String?);
   }
 
   void _applyCommunities(Map<String, dynamic> data) {
@@ -725,9 +815,10 @@ class AppNotifier extends Notifier<AppState> {
         'saved': state.saved,
         'joined': state.joined,
         'unread': state.unread,
-        'plans': state.plans,
+        'plans': state.plans.map((k, v) => MapEntry(k, v.toJson())),
         'posts': state.userPosts
             .where((e) => !e.isUploading)
+            .take(40)
             .map((e) => e.toJson())
             .toList(),
         'cmts': state.comments.map(
@@ -894,6 +985,7 @@ class AppNotifier extends Notifier<AppState> {
     required String role,
     required String co,
     required String bio,
+    required bool acceptedTerms,
   }) async {
     final photo = state.me.photoPath;
     await _enter(
@@ -905,6 +997,7 @@ class AppNotifier extends Notifier<AppState> {
         co: co.trim(),
         bio: bio.trim(),
         buildingIndex: 0,
+        acceptedTerms: acceptedTerms,
       ),
     );
     showToast('Profile ready');
@@ -947,11 +1040,17 @@ class AppNotifier extends Notifier<AppState> {
     return true;
   }
 
-  Future<bool> saveProfile(Map<String, String> fields) async {
-    final saved = await _updateMe(
-      fields.map((k, v) => MapEntry(k, v.trim())),
-      failed: 'Profile not saved.',
-    );
+  Future<void> acceptTerms() async {
+    final data = await _change(_api.acceptTerms, failed: 'Not saved.');
+    if (data == null) return;
+    final coffees = state.me.coffees;
+    _applyMe(data);
+    state = state.copyWith(me: state.me.copyWith(coffees: coffees));
+    unawaited(_save());
+  }
+
+  Future<bool> saveProfile(Map<String, dynamic> fields) async {
+    final saved = await _updateMe(fields, failed: 'Profile not saved.');
     if (!saved) return false;
     state = state.copyWith(route: AppRoute.main, mainTab: 3);
     showToast('Profile updated');
@@ -1015,6 +1114,7 @@ class AppNotifier extends Notifier<AppState> {
     );
     unawaited(_save());
     unawaited(scanNearby());
+    unawaited(_reloadFeed());
     showToast('Location set to $name');
     return true;
   }
@@ -1199,6 +1299,25 @@ class AppNotifier extends Notifier<AppState> {
     return true;
   }
 
+  Future<bool> deleteComment(String postId, String commentId) async {
+    final done = await _change(() async {
+      await _api.deleteComment(postId, commentId);
+      return null;
+    }, failed: 'Comment not deleted.');
+    if (done == null) return false;
+    state = state.copyWith(
+      comments: {
+        ...state.comments,
+        postId: (state.comments[postId] ?? const <CommentItem>[])
+            .where((c) => c.id != commentId)
+            .toList(),
+      },
+    );
+    unawaited(_save());
+    showToast('Comment deleted');
+    return true;
+  }
+
   Future<void> loadComments(String postId) async {
     final result = await _change(
       () => _api.getComments(postId),
@@ -1220,6 +1339,10 @@ class AppNotifier extends Notifier<AppState> {
   }) {
     if (!_signedIn) {
       showToast('Please sign in first');
+      return;
+    }
+    if ((commId ?? '').isEmpty && !state.hasLocation) {
+      showToast('Set your location first, so people nearby can see it');
       return;
     }
     final post = PostItem(
@@ -1269,7 +1392,11 @@ class AppNotifier extends Notifier<AppState> {
       userPosts: state.userPosts.where((p) => p.id != post.id).toList(),
     );
     if (created == null) return;
-    showToast('Posted for people nearby');
+    showToast(
+      post.comm == null
+          ? 'Posted for people nearby'
+          : 'Posted in the community',
+    );
     await sync();
   }
 
@@ -1305,7 +1432,7 @@ class AppNotifier extends Notifier<AppState> {
   Future<void> refreshFeed() async {
     HapticFeedback.lightImpact();
     state = state.copyWith(isRefreshingFeed: true);
-    final ok = await sync();
+    final ok = await _reloadFeed();
     if (_disposed) return;
     state = state.copyWith(isRefreshingFeed: false);
     if (_signedIn && !ok) {
@@ -1328,22 +1455,81 @@ class AppNotifier extends Notifier<AppState> {
       if (c != null) showToast('Joined ${c.name}');
     }
     unawaited(_save());
+    // Its posts now join or leave the feed.
+    if (result != null) unawaited(_reloadFeed());
+  }
+
+  /// Returns the new community, or null when it was not created.
+  Future<Community?> createCommunity({
+    required String name,
+    required String about,
+    required String when,
+  }) async {
+    final result = await _change(
+      () => _api.createCommunity(
+        name: name.trim(),
+        about: about.trim(),
+        when: when.trim(),
+      ),
+      failed: 'Not created.',
+    );
+    final raw = result?['community'];
+    if (raw is! Map<String, dynamic>) return null;
+    final community = Community.fromJson(raw);
+    state = state.copyWith(
+      communities: [
+        community,
+        ...state.communities.where((c) => c.id != community.id),
+      ],
+      joined: {...state.joined, community.id: true},
+    );
+    showToast('${community.name} is live');
+    return community;
+  }
+
+  Future<bool> deleteCommunity(String commId) async {
+    final done = await _change(() async {
+      await _api.deleteCommunity(commId);
+      return null;
+    }, failed: 'Community not deleted.');
+    if (done == null) return false;
+    state = state.copyWith(
+      communities: state.communities.where((c) => c.id != commId).toList(),
+      joined: _withFlag(state.joined, commId, false),
+    );
+    showToast('Community deleted');
+    unawaited(_reloadFeed());
+    return true;
+  }
+
+  /// The people in a community who can be shown. Null when it did not load.
+  Future<List<Person>?> fetchCommunityPeople(String commId) async {
+    final data = await _change(
+      () => _api.getCommunity(commId),
+      failed: 'Could not load members.',
+    );
+    return data == null ? null : _people(data['people']);
   }
 
   Future<bool> sendCoffeeRequest(
     String personId,
     String kind,
-    String slot, {
+    DateTime at, {
+    String place = '',
     String note = '',
   }) async {
     final p = personById(personId);
     if (p == null) return false;
     final cleanNote = note.trim();
+    final cleanPlace = place.trim();
+    final slot = formatSlot(at);
     final result = await _change(
       () => _api.sendRequest(
         toUserId: personId,
         kind: kind,
         slot: slot,
+        at: at,
+        place: cleanPlace,
         note: cleanNote,
       ),
       failed: 'Request not sent.',
@@ -1353,7 +1539,7 @@ class AppNotifier extends Notifier<AppState> {
       sent: {...state.sent, personId: kind},
       outNotes: {
         ...state.outNotes,
-        personId: [kind, slot, cleanNote],
+        personId: [kind, slot, cleanNote, cleanPlace],
       },
       selectedKind: kind,
     );
@@ -1362,28 +1548,46 @@ class AppNotifier extends Notifier<AppState> {
     return true;
   }
 
+  Future<bool> withdrawRequest(String personId) async {
+    final done = await _change(() async {
+      await _api.withdrawRequest(personId);
+      return null;
+    }, failed: 'Not taken back.');
+    if (done == null) {
+      // They may have accepted it just now.
+      unawaited(sync());
+      return false;
+    }
+    state = state.copyWith(
+      sent: {...state.sent}..remove(personId),
+      outNotes: {...state.outNotes}..remove(personId),
+    );
+    unawaited(_save());
+    showToast('Request taken back');
+    return true;
+  }
+
   Future<bool> acceptIncomingRequest(String personId) async {
     final result = await _change(
       () => _api.acceptRequest(personId),
       failed: 'Not accepted.',
     );
-    if (result == null) return false;
+    if (result == null) {
+      // It may have been taken back.
+      unawaited(sync());
+      return false;
+    }
     HapticFeedback.mediumImpact();
     final note = state.inNotes[personId] ?? const ['coffee', ''];
-    final plan = result['plan'];
-    final kindAndSlot = plan is Map<String, dynamic>
-        ? _noteOf(plan).take(2).toList()
-        : note.take(2).toList();
+    final raw = result['plan'];
+    final plan = raw is Map<String, dynamic>
+        ? MeetPlan.fromJson(raw)
+        : MeetPlan(kind: note[0], slot: note[1]);
     state = state.copyWith(
       inReq: {...state.inReq, personId: 'ok'},
       accepted: {...state.accepted, personId: true},
       matchWith: personId,
-      matchKind: kindAndSlot,
-      plans: {...state.plans, personId: kindAndSlot},
-      planPlaces: {
-        ...state.planPlaces,
-        personId: plan is Map ? plan['place']?.toString() ?? '' : '',
-      },
+      plans: {...state.plans, personId: plan},
     );
     unawaited(_save());
     return true;
@@ -1400,21 +1604,58 @@ class AppNotifier extends Notifier<AppState> {
     showToast('Declined quietly. They will not be told.');
   }
 
-  Future<bool> reschedulePlan(String personId, String slot) async {
+  void _setPlan(String personId, MeetPlan plan) {
+    state = state.copyWith(plans: {...state.plans, personId: plan});
+    unawaited(_save());
+  }
+
+  Future<bool> changePlan(String personId, DateTime at, String place) async {
+    final slot = formatSlot(at);
+    final cleanPlace = place.trim();
     final result = await _change(
-      () => _api.reschedulePlan(personId, slot),
-      failed: 'Time not changed.',
+      () => _api.changePlan(personId, slot: slot, at: at, place: cleanPlace),
+      failed: 'Plan not changed.',
     );
     if (result == null) return false;
-    final kind = state.plans[personId]?.firstOrNull ?? 'coffee';
-    state = state.copyWith(
-      plans: {
-        ...state.plans,
-        personId: [kind, slot],
-      },
+    _setPlan(
+      personId,
+      (state.plans[personId] ?? const MeetPlan()).copyWith(
+        slot: slot,
+        at: at,
+        place: cleanPlace,
+      ),
     );
-    unawaited(_save());
     showToast('Plan updated to $slot');
+    return true;
+  }
+
+  Future<bool> cancelPlan(String personId) async {
+    final done = await _change(() async {
+      await _api.cancelPlan(personId);
+      return null;
+    }, failed: 'Plan not cancelled.');
+    if (done == null) return false;
+    _setPlan(
+      personId,
+      (state.plans[personId] ?? const MeetPlan()).copyWith(status: 'cancelled'),
+    );
+    showToast('Plan cancelled. Your chat stays open.');
+    return true;
+  }
+
+  /// Closes a past plan. Only real meetups count as a coffee.
+  Future<bool> answerMet(String personId, bool met) async {
+    final done = await _change(() async {
+      await _api.answerMet(personId, met);
+      return null;
+    }, failed: 'Answer not saved.');
+    if (done == null) return false;
+    _setPlan(
+      personId,
+      (state.plans[personId] ?? const MeetPlan()).copyWith(status: 'done'),
+    );
+    showToast(met ? 'Nice! One more coffee met.' : 'Thanks for telling us');
+    unawaited(sync());
     return true;
   }
 
@@ -1447,12 +1688,25 @@ class AppNotifier extends Notifier<AppState> {
       }
       return;
     }
-    final (title, body) = event == 'plan:rescheduled'
-        ? (
-            '${personById(personId)?.firstName ?? 'Someone'} changed your meetup',
-            'New time: ${data['slot'] ?? ''}',
-          )
-        : ('${data['title'] ?? 'BrewNear'}', '${data['body'] ?? ''}');
+    if (event == 'request:withdrawn') {
+      unawaited(sync());
+      return;
+    }
+    final name = personById(personId)?.firstName ?? 'Someone';
+    final (title, body) = switch (event) {
+      'plan:rescheduled' => (
+        '$name changed your meetup',
+        [
+          '${data['slot'] ?? ''}',
+          '${data['place'] ?? ''}',
+        ].where((t) => t.isNotEmpty).join(' · '),
+      ),
+      'plan:cancelled' => (
+        '$name cancelled your meetup',
+        '${data['slot'] ?? 'It'} is off. Your chat stays open.',
+      ),
+      _ => ('${data['title'] ?? 'BrewNear'}', '${data['body'] ?? ''}'),
+    };
     unawaited(
       sync().then((_) {
         if (_disposed || !_signedIn) return;
@@ -1500,7 +1754,16 @@ class AppNotifier extends Notifier<AppState> {
     if (uri.scheme != 'brewnear' || id == null || id.isEmpty) return;
     Future<void> open() async {
       if (uri.host == 'posts') {
-        final post = state.userPosts.where((p) => p.id == id).firstOrNull;
+        var post = state.userPosts.where((p) => p.id == id).firstOrNull;
+        if (post == null) {
+          try {
+            final data = await _api.getPost(id);
+            if (_disposed) return;
+            post = _readPosts([data['post']]).firstOrNull;
+          } catch (_) {
+            if (_disposed) return;
+          }
+        }
         if (post == null) {
           showToast('This post is not available');
         } else {
@@ -1650,12 +1913,18 @@ class AppNotifier extends Notifier<AppState> {
     required String reason,
     required String details,
     String? targetId,
+    String? postId,
+    String? commentId,
+    String? communityId,
   }) async {
     final result = await _change(
       () => _api.submitReport(
         reason: reason,
         details: details.trim(),
         targetId: targetId,
+        postId: postId,
+        commentId: commentId,
+        communityId: communityId,
       ),
       failed: 'Report not sent.',
     );

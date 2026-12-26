@@ -11,7 +11,10 @@ import '../widgets/common_widgets.dart';
 import '../widgets/illustrations.dart';
 
 class ComposerSheet extends ConsumerStatefulWidget {
-  const ComposerSheet({super.key});
+  /// Opened from a community: post there unless another place is picked.
+  final String communityId;
+
+  const ComposerSheet({super.key, this.communityId = ''});
 
   @override
   ConsumerState<ComposerSheet> createState() => _ComposerSheetState();
@@ -21,7 +24,7 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
   final TextEditingController _textCtrl = TextEditingController();
   final ImagePicker _picker = ImagePicker();
   final List<PostMedia> _media = [];
-  String _selectedComm = '';
+  late String _selectedComm = widget.communityId;
 
   @override
   void dispose() {
@@ -63,6 +66,12 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
     final notifier = ref.read(appProvider.notifier);
     if (text.isEmpty && _media.isEmpty) {
       notifier.showToast('Write something or add a photo/video');
+      return;
+    }
+    if (_selectedComm.isEmpty && !ref.read(appProvider).hasLocation) {
+      notifier.showToast(
+        'Set your location first, so people nearby can see it',
+      );
       return;
     }
     final firstImg = _media
@@ -148,9 +157,14 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const Text(
-                      'Visible to people within 1 km',
-                      style: TextStyle(fontSize: 12.5, color: AppColors.muted),
+                    Text(
+                      _selectedComm.isEmpty
+                          ? 'Visible to people within 1 km'
+                          : 'Visible to community members',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.muted,
+                      ),
                     ),
                   ],
                 ),

@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/illustrations.dart';
+import '../widgets/meet_fields.dart';
 
 class AskSheet extends ConsumerStatefulWidget {
   final Person person;
@@ -19,8 +20,8 @@ class AskSheet extends ConsumerStatefulWidget {
 
 class _AskSheetState extends ConsumerState<AskSheet> {
   late String _kind;
-  final List<String> _slots = upcomingSlots();
-  late String _slot = _slots.first;
+  DateTime _time = upcomingTimes().first;
+  final _placeCtrl = TextEditingController();
   bool _sending = false;
   late final TextEditingController _noteCtrl;
 
@@ -32,17 +33,6 @@ class _AskSheetState extends ConsumerState<AskSheet> {
     _noteCtrl = TextEditingController();
   }
 
-  static const _pickLabel = 'Pick a time…';
-
-  Future<void> _pickTime() async {
-    final slot = await pickSlot(context);
-    if (slot == null || !mounted) return;
-    setState(() {
-      if (!_slots.contains(slot)) _slots.add(slot);
-      _slot = slot;
-    });
-  }
-
   /// Stays open until the request has really gone out.
   Future<void> _send() async {
     setState(() => _sending = true);
@@ -51,7 +41,8 @@ class _AskSheetState extends ConsumerState<AskSheet> {
         .sendCoffeeRequest(
           widget.person.id,
           _kind,
-          _slot,
+          _time,
+          place: _placeCtrl.text,
           note: _noteCtrl.text,
         );
     if (!mounted) return;
@@ -64,6 +55,7 @@ class _AskSheetState extends ConsumerState<AskSheet> {
 
   @override
   void dispose() {
+    _placeCtrl.dispose();
     _noteCtrl.dispose();
     super.dispose();
   }
@@ -192,87 +184,21 @@ class _AskSheetState extends ConsumerState<AskSheet> {
                 );
               }).toList(),
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'When',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.ink2,
-              ),
+            const FieldTitle('When'),
+            TimeField(
+              value: _time,
+              onChanged: (time) => setState(() => _time = time),
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [..._slots, _pickLabel].map((slot) {
-                final on = _slot == slot;
-                return GestureDetector(
-                  onTap: slot == _pickLabel
-                      ? _pickTime
-                      : () => setState(() => _slot = slot),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: on ? AppColors.esp : AppColors.surface,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: on ? AppColors.esp : AppColors.line,
-                      ),
-                    ),
-                    child: Text(
-                      slot,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: on ? Colors.white : AppColors.ink2,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Note',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.ink2,
-              ),
-            ),
-            const SizedBox(height: 6),
+            const FieldTitle('Where'),
+            PlaceField(controller: _placeCtrl),
+            const FieldTitle('Note'),
             TextField(
               controller: _noteCtrl,
               maxLength: 140,
               maxLines: 3,
               minLines: 2,
               style: const TextStyle(fontSize: 15),
-              decoration: InputDecoration(
-                hintText: 'Write a short note for ${p.firstName}…',
-                hintStyle: const TextStyle(color: AppColors.muted),
-                filled: true,
-                fillColor: AppColors.surface,
-                counterText: '',
-                contentPadding: const EdgeInsets.all(14),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(
-                    color: AppColors.line,
-                    width: 1.5,
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(
-                    color: AppColors.brand,
-                    width: 1.5,
-                  ),
-                ),
-              ),
+              decoration: softInput('Write a short note for ${p.firstName}…'),
             ),
             const SizedBox(height: 16),
             BrewButton(

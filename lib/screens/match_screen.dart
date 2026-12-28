@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -21,7 +23,8 @@ class MatchScreen extends ConsumerStatefulWidget {
   ConsumerState<MatchScreen> createState() => _MatchScreenState();
 }
 
-class _MatchScreenState extends ConsumerState<MatchScreen> with SingleTickerProviderStateMixin {
+class _MatchScreenState extends ConsumerState<MatchScreen>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _confettiCtrl;
 
   @override
@@ -43,9 +46,8 @@ class _MatchScreenState extends ConsumerState<MatchScreen> with SingleTickerProv
   Widget build(BuildContext context) {
     final state = ref.watch(appProvider);
     final p = widget.person;
-    final kindId = state.matchKind.isNotEmpty ? state.matchKind[0] : 'coffee';
-    final slot = state.matchKind.length > 1 ? state.matchKind[1] : 'Today 6:00 PM';
-    final k = kindById(kindId);
+    final plan = state.plans[p.id] ?? const MeetPlan();
+    final k = kindById(plan.kind);
 
     return Scaffold(
       backgroundColor: AppColors.esp,
@@ -91,7 +93,10 @@ class _MatchScreenState extends ConsumerState<MatchScreen> with SingleTickerProv
                               personId: p.id,
                               size: 110,
                               me: state.me,
-                              border: Border.all(color: AppColors.esp, width: 5),
+                              border: Border.all(
+                                color: AppColors.esp,
+                                width: 5,
+                              ),
                             ),
                           ),
                         ],
@@ -148,10 +153,17 @@ class _MatchScreenState extends ConsumerState<MatchScreen> with SingleTickerProv
                   ),
                   child: Column(
                     children: [
-                      _ticketRow(Icons.access_time_rounded, 'When', slot),
-                      Divider(height: 1, color: Colors.white.withValues(alpha: 0.08)),
-                      if ((state.planPlaces[p.id] ?? '').isNotEmpty)
-                        _ticketRow(Icons.location_on_outlined, 'Where', state.planPlaces[p.id]!),
+                      _ticketRow(Icons.access_time_rounded, 'When', plan.slot),
+                      Divider(
+                        height: 1,
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
+                      if (plan.place.isNotEmpty)
+                        _ticketRow(
+                          Icons.location_on_outlined,
+                          'Where',
+                          plan.place,
+                        ),
                     ],
                   ),
                 ),
@@ -180,7 +192,11 @@ class _MatchScreenState extends ConsumerState<MatchScreen> with SingleTickerProv
                           alignment: Alignment.center,
                           child: const Text(
                             'Back to requests',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                            ),
                           ),
                         ),
                       ),
@@ -214,8 +230,21 @@ class _MatchScreenState extends ConsumerState<MatchScreen> with SingleTickerProv
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.6))),
-                Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white)),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.white.withValues(alpha: 0.6),
+                  ),
+                ),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
               ],
             ),
           ),
@@ -249,7 +278,10 @@ class _ConfettiPainter extends CustomPainter {
       canvas.translate(x, y);
       canvas.rotate(angle);
       canvas.drawRRect(
-        RRect.fromRectAndRadius(const Rect.fromLTWH(-4, -7, 8, 14), const Radius.circular(2)),
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-4, -7, 8, 14),
+          const Radius.circular(2),
+        ),
         Paint()..color = _colors[i % _colors.length],
       );
       canvas.restore();
@@ -257,5 +289,6 @@ class _ConfettiPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ConfettiPainter oldDelegate) => oldDelegate.progress != progress;
+  bool shouldRepaint(covariant _ConfettiPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }

@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/illustrations.dart';
@@ -12,7 +14,8 @@ class SplashScreen extends ConsumerStatefulWidget {
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProviderStateMixin {
+class _SplashScreenState extends ConsumerState<SplashScreen>
+    with TickerProviderStateMixin {
   late final AnimationController _popCtrl;
   late final AnimationController _dotsCtrl;
   Timer? _timer;
@@ -62,7 +65,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ScaleTransition(
-                      scale: CurvedAnimation(parent: _popCtrl, curve: Curves.easeOutBack),
+                      scale: CurvedAnimation(
+                        parent: _popCtrl,
+                        curve: Curves.easeOutBack,
+                      ),
                       child: FadeTransition(
                         opacity: _popCtrl,
                         child: Container(
@@ -95,7 +101,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                         ),
                         children: [
                           TextSpan(text: 'Brew'),
-                          TextSpan(text: 'Near', style: TextStyle(color: AppColors.brand)),
+                          TextSpan(
+                            text: 'Near',
+                            style: TextStyle(color: AppColors.brand),
+                          ),
                         ],
                       ),
                     ),
@@ -115,13 +124,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                           mainAxisSize: MainAxisSize.min,
                           children: List.generate(3, (i) {
                             final phase = ((_dotsCtrl.value + i * 0.25) % 1.0);
-                            final op = phase < 0.5 ? 1.0 - phase * 1.5 : 0.25 + (phase - 0.5) * 1.5;
+                            final op = phase < 0.5
+                                ? 1.0 - phase * 1.5
+                                : 0.25 + (phase - 0.5) * 1.5;
                             return Container(
                               margin: const EdgeInsets.symmetric(horizontal: 3),
                               width: 8,
                               height: 8,
                               decoration: BoxDecoration(
-                                color: AppColors.brand.withValues(alpha: op.clamp(0.25, 1.0)),
+                                color: AppColors.brand.withValues(
+                                  alpha: op.clamp(0.25, 1.0),
+                                ),
                                 shape: BoxShape.circle,
                               ),
                             );

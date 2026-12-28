@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/models.dart';
+import '../services/time_slots.dart';
+import '../sheets/plan_sheet.dart';
+import '../sheets/safety_actions.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -25,7 +29,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final ScrollController _scrollCtrl = ScrollController();
   late final AppNotifier _notifier;
 
-  static const _quickReplies = ['On my way', 'Running 5 min late', 'Which café?', 'See you there'];
+  static const _quickReplies = [
+    'On my way',
+    'Running 5 min late',
+    'Which café?',
+    'See you there',
+  ];
 
   @override
   void initState() {
@@ -63,43 +72,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     ref.read(appProvider.notifier).sendChatMessage(widget.person.id, text);
   }
 
-  void _showRescheduleSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: const BoxDecoration(
-          color: AppColors.canvas,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Reschedule meetup', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 12),
-            ...kTimeSlots.map((slot) {
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.access_time_rounded, color: AppColors.brandDeep),
-                title: Text(slot, style: const TextStyle(fontWeight: FontWeight.w700)),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  ref.read(appProvider.notifier).reschedulePlan(widget.person.id, slot);
-                  _send('Can we move to $slot?');
-                },
-              );
-            }),
-          ],
-        ),
-      ),
-    );
+  Future<void> _block() async {
+    final navigator = Navigator.of(context);
+    if (await confirmBlock(context, ref, widget.person)) {
+      navigator.popUntil((route) => route.isFirst);
+    }
+  }
+
+  Future<void> _changePlan() async {
+    if (!await showPlanSheet(context, widget.person) || !mounted) return;
+    final plan = ref.read(appProvider).plans[widget.person.id];
+    if (plan != null) {
+      _send('I changed our meetup to ${plan.summary}. Does that work?');
+    }
   }
 
   void _showPlusActions() {
-    final p = widget.person;
-    final bName = buildingByIndex(p.b).name;
+    final upcoming =
+        ref.read(appProvider).plans[widget.person.id]?.upcoming == true;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -113,27 +103,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Quick actions', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            const Text(
+              'Quick actions',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: 8),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.location_on_outlined, color: AppColors.brandDeep),
-              title: const Text('Suggest ground floor café', style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('At $bName'),
+              leading: const Icon(
+                Icons.location_on_outlined,
+                color: AppColors.brandDeep,
+              ),
+              title: const Text(
+                'Suggest a café nearby',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
               onTap: () {
                 Navigator.of(ctx).pop();
-                _send('Let’s meet at the ground floor café in $bName.');
+                _send(
+                  'Let’s meet at a café close to both of us. Any favourite?',
+                );
               },
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.access_time_rounded, color: AppColors.brandDeep),
-              title: const Text('Reschedule time', style: TextStyle(fontWeight: FontWeight.w700)),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                _showRescheduleSheet();
-              },
-            ),
+            if (upcoming || ref.read(appProvider).canAsk(widget.person.id))
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.access_time_rounded,
+                  color: AppColors.brandDeep,
+                ),
+                title: Text(
+                  upcoming ? 'Change time or place' : 'Ask to meet again',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  upcoming
+                      ? _changePlan()
+                      : showAskSheet(context, widget.person);
+                },
+              ),
           ],
         ),
       ),
@@ -144,15 +153,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(appProvider);
     ref.listen<int>(
-      appProvider.select((s) => (s.chat[widget.person.id]?.length ?? 0) + (s.isTyping ? 1 : 0)),
-      (_, _) => WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom()),
+      appProvider.select((s) => s.chat[widget.person.id]?.length ?? 0),
+      (_, _) => WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _scrollToBottom(),
+      ),
     );
 
     final p = widget.person;
     final ms = state.chat[p.id] ?? [];
-    final plan = state.plans[p.id] ?? ['coffee', 'Today 6:00 PM'];
-    final k = kindById(plan[0]);
-    final place = plan[0] == 'chai' ? 'Tapri downstairs' : 'Ground floor café';
+    final plan = state.plans[p.id] ?? const MeetPlan();
+    final k = kindById(plan.kind);
+    final planTitle = plan.upcoming
+        ? '${k.label} accepted'
+        : plan.status == 'cancelled'
+        ? '${k.label} cancelled'
+        : plan.needsAnswer
+        ? 'Did you meet?'
+        : 'Last ${k.label.toLowerCase()}';
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
@@ -185,10 +202,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(p.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                                 Text(
-                                  '● Online · ${formatDist(p.dist)} away',
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.ok),
+                                  p.name,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  [
+                                    if (state.online[p.id] == true) '● Online',
+                                    formatAway(p.dist),
+                                  ].join(' · '),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: state.online[p.id] == true
+                                        ? AppColors.ok
+                                        : AppColors.muted,
+                                  ),
                                 ),
                               ],
                             ),
@@ -198,18 +230,50 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     ),
                   ),
                   PopupMenuButton<String>(
-                    icon: const Icon(Icons.more_horiz_rounded, color: AppColors.ink),
+                    icon: const Icon(
+                      Icons.more_horiz_rounded,
+                      color: AppColors.ink,
+                    ),
                     color: AppColors.surface,
                     onSelected: (val) {
                       if (val == 'profile') {
                         widget.onOpenPerson();
-                      } else if (val == 'reschedule') {
-                        _showRescheduleSheet();
+                      } else if (val == 'change') {
+                        _changePlan();
+                      } else if (val == 'cancel') {
+                        confirmCancelPlan(context, ref, p);
+                      } else if (val == 'ask') {
+                        showAskSheet(context, p);
+                      } else if (val == 'report') {
+                        showReportDialog(context, ref, person: p);
+                      } else if (val == 'block') {
+                        _block();
                       }
                     },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'profile', child: Text('View profile')),
-                      PopupMenuItem(value: 'reschedule', child: Text('Reschedule time')),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'profile',
+                        child: Text('View profile'),
+                      ),
+                      if (plan.upcoming) ...const [
+                        PopupMenuItem(
+                          value: 'change',
+                          child: Text('Change time or place'),
+                        ),
+                        PopupMenuItem(
+                          value: 'cancel',
+                          child: Text('Cancel plan'),
+                        ),
+                      ] else if (state.canAsk(p.id))
+                        const PopupMenuItem(
+                          value: 'ask',
+                          child: Text('Ask to meet again'),
+                        ),
+                      const PopupMenuItem(
+                        value: 'report',
+                        child: Text('Report'),
+                      ),
+                      const PopupMenuItem(value: 'block', child: Text('Block')),
                     ],
                   ),
                 ],
@@ -220,24 +284,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             Expanded(
               child: ListView(
                 controller: _scrollCtrl,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 children: [
-                  Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEFE6DC),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: const Text(
-                        'Today',
-                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.muted),
-                      ),
-                    ),
-                  ),
                   // Pinned plan card
                   Container(
-                    margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                    margin: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 8,
+                    ),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: AppColors.brandTint,
@@ -260,11 +317,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('${k.label} accepted', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-                              Text('${plan[1]} · $place', style: const TextStyle(fontSize: 12.5, color: AppColors.ink2)),
+                              Text(
+                                planTitle,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text(
+                                plan.summary,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppColors.ink2,
+                                ),
+                              ),
                             ],
                           ),
                         ),
+                        if (plan.needsAnswer) ...[
+                          TextButton(
+                            onPressed: () => _notifier.answerMet(p.id, false),
+                            child: const Text('No'),
+                          ),
+                          TextButton(
+                            onPressed: () => _notifier.answerMet(p.id, true),
+                            child: const Text('Yes'),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -272,13 +351,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ...List.generate(ms.length, (i) {
                     final m = ms[i];
                     final isMe = m.f == 'me';
-                    final doubleTick = i < ms.length - 1 || !state.isTyping;
-                    return Align(
-                      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                    final day = m.ts == null
+                        ? null
+                        : formatDay(DateTime.fromMillisecondsSinceEpoch(m.ts!));
+                    final before = i == 0 || ms[i - 1].ts == null
+                        ? null
+                        : formatDay(
+                            DateTime.fromMillisecondsSinceEpoch(ms[i - 1].ts!),
+                          );
+                    final failed = m.status == MessageStatus.failed;
+                    final mark = switch (m.status) {
+                      MessageStatus.sending => 'Sending…',
+                      MessageStatus.failed => 'Not sent · tap to retry',
+                      MessageStatus.sent => m.read ? '✓✓' : '✓',
+                    };
+                    final bubble = Align(
+                      alignment: isMe
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
                       child: Container(
                         margin: const EdgeInsets.only(bottom: 6),
-                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        constraints: BoxConstraints(
+                          maxWidth: MediaQuery.of(context).size.width * 0.78,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
                           color: isMe ? AppColors.esp : AppColors.surface,
                           borderRadius: BorderRadius.only(
@@ -287,7 +386,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             bottomLeft: Radius.circular(isMe ? 20 : 6),
                             bottomRight: Radius.circular(isMe ? 6 : 20),
                           ),
-                          border: isMe ? null : Border.all(color: AppColors.line),
+                          border: isMe
+                              ? null
+                              : Border.all(color: AppColors.line),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -302,32 +403,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              '${m.t}${isMe ? (doubleTick ? '  ✓✓' : '  ✓') : ''}',
+                              isMe ? '${m.timeText}  $mark' : m.timeText,
                               style: TextStyle(
                                 fontSize: 10.5,
-                                color: (isMe ? Colors.white : AppColors.ink).withValues(alpha: 0.55),
+                                color: (isMe ? Colors.white : AppColors.ink)
+                                    .withValues(alpha: 0.55),
                               ),
                             ),
                           ],
                         ),
                       ),
                     );
-                  }),
-
-                  if (state.isTyping)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        margin: const EdgeInsets.only(top: 2),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppColors.line),
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (day != null && day != before)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              day == formatDay(DateTime.now()) ? 'Today' : day,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                          ),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: failed
+                              ? () => _notifier.retryChatMessage(p.id, m)
+                              : null,
+                          child: bubble,
                         ),
-                        child: const Text('• • •', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w800)),
-                      ),
-                    ),
+                      ],
+                    );
+                  }),
                 ],
               ),
             ),
@@ -352,7 +464,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(color: AppColors.line),
                       ),
-                      child: Text(q, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.ink2)),
+                      child: Text(
+                        q,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ink2,
+                        ),
+                      ),
                     ),
                   );
                 },
@@ -377,7 +496,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         color: AppColors.canvas,
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.add_rounded, color: AppColors.ink),
+                      child: const Icon(
+                        Icons.add_rounded,
+                        color: AppColors.ink,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -389,14 +511,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         hintText: 'Message ${p.firstName}',
                         filled: true,
                         fillColor: AppColors.canvas,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(999),
-                          borderSide: const BorderSide(color: AppColors.line, width: 1.5),
+                          borderSide: const BorderSide(
+                            color: AppColors.line,
+                            width: 1.5,
+                          ),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(999),
-                          borderSide: const BorderSide(color: AppColors.brand, width: 1.5),
+                          borderSide: const BorderSide(
+                            color: AppColors.brand,
+                            width: 1.5,
+                          ),
                         ),
                       ),
                     ),
@@ -407,8 +538,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     child: Container(
                       width: 46,
                       height: 46,
-                      decoration: const BoxDecoration(color: AppColors.brand, shape: BoxShape.circle),
-                      child: const Icon(Icons.send_rounded, color: Colors.white, size: 19),
+                      decoration: const BoxDecoration(
+                        color: AppColors.brand,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.send_rounded,
+                        color: Colors.white,
+                        size: 19,
+                      ),
                     ),
                   ),
                 ],

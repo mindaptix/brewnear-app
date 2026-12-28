@@ -88,15 +88,24 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
     }
   }
 
+  Future<void> _choose(Future<bool> Function(AppNotifier) save) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final saved = await save(ref.read(appProvider.notifier));
+    if (!mounted) return;
+    if (saved) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _busy = false);
+    }
+  }
+
   void _selectPlace(Map<String, dynamic> place) {
     final lat = (place['latitude'] as num?)?.toDouble();
     final lng = (place['longitude'] as num?)?.toDouble();
     final name = place['name'] as String?;
     if (name == null || name.isEmpty || lat == null || lng == null) return;
-    ref
-        .read(appProvider.notifier)
-        .setCurrentLocation(name: name, lat: lat, lng: lng);
-    Navigator.of(context).pop();
+    _choose((n) => n.setCurrentLocation(name: name, lat: lat, lng: lng));
   }
 
   @override
@@ -201,7 +210,7 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
                           ),
                         ),
                         subtitle: const Text(
-                          'Turn on GPS for your exact position',
+                          'Only your area is saved, to about 100 m',
                         ),
                         trailing: _busy
                             ? const SizedBox(
@@ -269,19 +278,14 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            trailing:
-                                state.currentLocationName == null &&
-                                    state.me.buildingIndex == building.index
+                            trailing: state.currentLocationName == building.name
                                 ? const Icon(
                                     Icons.check_circle_rounded,
                                     color: AppColors.brandDeep,
                                   )
                                 : const Icon(Icons.chevron_right_rounded),
                             onTap: () {
-                              ref
-                                  .read(appProvider.notifier)
-                                  .setBuilding(building.index);
-                              Navigator.of(context).pop();
+                              _choose((n) => n.setBuilding(building.index));
                             },
                           ),
                         ),

@@ -1,7 +1,9 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -9,7 +11,10 @@ import '../widgets/common_widgets.dart';
 import '../widgets/illustrations.dart';
 
 class ComposerSheet extends ConsumerStatefulWidget {
-  const ComposerSheet({super.key});
+  /// Opened from a community: post there unless another place is picked.
+  final String communityId;
+
+  const ComposerSheet({super.key, this.communityId = ''});
 
   @override
   ConsumerState<ComposerSheet> createState() => _ComposerSheetState();
@@ -19,7 +24,7 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
   final TextEditingController _textCtrl = TextEditingController();
   final ImagePicker _picker = ImagePicker();
   final List<PostMedia> _media = [];
-  String _selectedComm = '';
+  late String _selectedComm = widget.communityId;
 
   @override
   void dispose() {
@@ -29,7 +34,11 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
 
   Future<void> _pickImage() async {
     try {
-      final file = await _picker.pickImage(source: ImageSource.gallery, maxWidth: 1100, imageQuality: 82);
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1100,
+        imageQuality: 82,
+      );
       if (file != null && mounted) {
         setState(() {
           _media.add(PostMedia(type: PostMediaType.image, filePath: file.path));
@@ -40,7 +49,10 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
 
   Future<void> _pickVideo() async {
     try {
-      final file = await _picker.pickVideo(source: ImageSource.gallery, maxDuration: const Duration(minutes: 2));
+      final file = await _picker.pickVideo(
+        source: ImageSource.gallery,
+        maxDuration: const Duration(minutes: 2),
+      );
       if (file != null && mounted) {
         setState(() {
           _media.add(PostMedia(type: PostMediaType.video, filePath: file.path));
@@ -56,7 +68,16 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
       notifier.showToast('Write something or add a photo/video');
       return;
     }
-    final firstImg = _media.where((m) => m.type == PostMediaType.image).firstOrNull?.filePath;
+    if (_selectedComm.isEmpty && !ref.read(appProvider).hasLocation) {
+      notifier.showToast(
+        'Set your location first, so people nearby can see it',
+      );
+      return;
+    }
+    final firstImg = _media
+        .where((m) => m.type == PostMediaType.image)
+        .firstOrNull
+        ?.filePath;
     notifier.addPost(
       text: text,
       imgPath: firstImg,
@@ -69,7 +90,9 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(appProvider);
-    final joinedComms = state.communities.where((c) => state.joined[c.id] == true).toList();
+    final joinedComms = state.communities
+        .where((c) => state.joined[c.id] == true)
+        .toList();
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(
@@ -127,10 +150,21 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(state.me.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                    const Text(
-                      'Visible to people within 1 km',
-                      style: TextStyle(fontSize: 12.5, color: AppColors.muted),
+                    Text(
+                      state.me.name,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      _selectedComm.isEmpty
+                          ? 'Visible to people within 1 km'
+                          : 'Visible to community members',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.muted,
+                      ),
                     ),
                   ],
                 ),
@@ -174,18 +208,31 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 42),
+                                        Icon(
+                                          Icons.play_circle_fill_rounded,
+                                          color: Colors.white,
+                                          size: 42,
+                                        ),
                                         SizedBox(height: 4),
                                         Text(
                                           'Video attached',
-                                          style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
                                       ],
                                     ),
                                   )
                                 : (m.filePath != null
-                                    ? Image.file(File(m.filePath!), width: 160, height: 160, fit: BoxFit.cover)
-                                    : const SizedBox.shrink()),
+                                      ? Image.file(
+                                          File(m.filePath!),
+                                          width: 160,
+                                          height: 160,
+                                          fit: BoxFit.cover,
+                                        )
+                                      : const SizedBox.shrink()),
                           ),
                         ),
                         Positioned(
@@ -200,7 +247,11 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
                                 color: AppColors.esp.withValues(alpha: 0.8),
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(Icons.close_rounded, color: Colors.white, size: 15),
+                              child: const Icon(
+                                Icons.close_rounded,
+                                color: Colors.white,
+                                size: 15,
+                              ),
                             ),
                           ),
                         ),
@@ -214,7 +265,11 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
               const SizedBox(height: 12),
               const Text(
                 'Post in',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink2),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink2,
+                ),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -245,7 +300,11 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
                       ),
                       child: const Row(
                         children: [
-                          Icon(Icons.image_outlined, size: 18, color: AppColors.brandDeep),
+                          Icon(
+                            Icons.image_outlined,
+                            size: 18,
+                            color: AppColors.brandDeep,
+                          ),
                           SizedBox(width: 6),
                           Text(
                             'Photo',
@@ -271,7 +330,11 @@ class _ComposerSheetState extends ConsumerState<ComposerSheet> {
                       ),
                       child: const Row(
                         children: [
-                          Icon(Icons.videocam_outlined, size: 18, color: AppColors.brandDeep),
+                          Icon(
+                            Icons.videocam_outlined,
+                            size: 18,
+                            color: AppColors.brandDeep,
+                          ),
                           SizedBox(width: 6),
                           Text(
                             'Video',

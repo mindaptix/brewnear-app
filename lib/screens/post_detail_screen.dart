@@ -9,6 +9,7 @@ import '../services/api_client.dart';
 import '../services/share_helper.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/post_safety_menu.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/illustrations.dart';
 
@@ -34,7 +35,6 @@ class PostDetailScreen extends ConsumerStatefulWidget {
 
 class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   bool _gridMode = false;
-  final Set<String> _saved = {};
   final Set<String> _deleted = {};
 
   List<PostItem> _authorPosts(AppState state) {
@@ -142,18 +142,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                           person: person,
                           isMe: isMe,
                           state: state,
-                          isSaved: _saved.contains(post.id),
+                          isSaved: state.saved[post.id] == true,
                           onToggleLike: () => notifier.toggleLike(post.id),
-                          onToggleSave: () {
-                            setState(() {
-                              if (_saved.contains(post.id)) {
-                                _saved.remove(post.id);
-                              } else {
-                                _saved.add(post.id);
-                                notifier.showToast('Saved post');
-                              }
-                            });
-                          },
+                          onToggleSave: () => notifier.toggleSave(post.id),
                           onOpenComments: () => widget.onOpenComments(post),
                           onOpenPerson: () {
                             if (isMe) {
@@ -369,7 +360,10 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          const VerifiedBadge(size: 14),
+                          if (widget.isMe
+                              ? widget.state.me.emailVerified
+                              : post.authorVerified)
+                            const VerifiedBadge(size: 14),
                         ],
                       ),
                       Text(
@@ -407,6 +401,7 @@ class _InstagramPostBlockState extends State<_InstagramPostBlock> {
                     ),
                   ),
                 ),
+              if (!widget.isMe) PostSafetyMenu(post: post, person: p),
               if (widget.isMe)
                 PopupMenuButton<String>(
                   tooltip: 'Post options',

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 
@@ -109,7 +110,11 @@ class _NotificationSheetState extends State<NotificationSheet> {
           const Text(
             'Get real-time alerts so you never miss a coffee invite or message nearby.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, height: 1.45, color: AppColors.muted),
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.45,
+              color: AppColors.muted,
+            ),
           ),
           const SizedBox(height: 20),
           Container(
@@ -151,7 +156,9 @@ class _NotificationSheetState extends State<NotificationSheet> {
           ),
           const SizedBox(height: 8),
           TextButton(
-            onPressed: _requesting ? null : () => Navigator.of(context).pop(false),
+            onPressed: _requesting
+                ? null
+                : () => Navigator.of(context).pop(false),
             child: const Text(
               'Not now',
               style: TextStyle(
@@ -198,7 +205,11 @@ class _BenefitRow extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.ink),
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.ink,
+                ),
               ),
               Text(
                 sub,

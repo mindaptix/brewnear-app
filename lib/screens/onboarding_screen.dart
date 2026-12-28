@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -34,7 +35,11 @@ class OnboardingScreen extends ConsumerWidget {
                       color: AppColors.esp,
                       borderRadius: BorderRadius.circular(11),
                     ),
-                    child: const Icon(Icons.coffee_rounded, color: AppColors.brand, size: 19),
+                    child: const Icon(
+                      Icons.coffee_rounded,
+                      color: AppColors.brand,
+                      size: 19,
+                    ),
                   ),
                   GestureDetector(
                     onTap: notifier.skipToSetup,
@@ -118,7 +123,9 @@ class OnboardingScreen extends ConsumerWidget {
                         width: active ? 26 : 8,
                         height: 8,
                         decoration: BoxDecoration(
-                          color: active ? AppColors.brand : const Color(0xFFE4D8CC),
+                          color: active
+                              ? AppColors.brand
+                              : const Color(0xFFE4D8CC),
                           borderRadius: BorderRadius.circular(5),
                         ),
                       );
@@ -219,7 +226,10 @@ class OnboardingScreen extends ConsumerWidget {
                 right: 32,
                 top: 34,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.surface,
                     borderRadius: BorderRadius.circular(18),
@@ -241,11 +251,17 @@ class OnboardingScreen extends ConsumerWidget {
                           children: [
                             Text(
                               'A neighbor asked you for a coffee',
-                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                             Text(
                               'Today 6:00 PM · Ground floor café',
-                              style: TextStyle(fontSize: 12, color: AppColors.muted),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.muted,
+                              ),
                             ),
                           ],
                         ),
@@ -378,15 +394,31 @@ class OnboardingScreen extends ConsumerWidget {
                       color: AppColors.brand,
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: const Icon(Icons.coffee_rounded, color: Colors.white, size: 20),
+                    child: const Icon(
+                      Icons.coffee_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Coffee accepted', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                        Text('Today 6:00 PM · Ground floor café', style: TextStyle(fontSize: 12.5, color: AppColors.ink2)),
+                        Text(
+                          'Coffee accepted',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        Text(
+                          'Today 6:00 PM · Ground floor café',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.ink2,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -406,8 +438,11 @@ class OnboardingScreen extends ConsumerWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CircleAvatar(radius: sz / 2, backgroundColor: AppColors.brand,
-            child: const Icon(Icons.person_outline, color: Colors.white)),
+          CircleAvatar(
+            radius: sz / 2,
+            backgroundColor: AppColors.brand,
+            child: const Icon(Icons.person_outline, color: Colors.white),
+          ),
           const SizedBox(height: 4),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
@@ -437,7 +472,11 @@ class _ObRadarPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final rMax = size.shortestSide * 0.46;
-    canvas.drawCircle(center, rMax * 0.3, Paint()..color = AppColors.brand.withValues(alpha: 0.12));
+    canvas.drawCircle(
+      center,
+      rMax * 0.3,
+      Paint()..color = AppColors.brand.withValues(alpha: 0.12),
+    );
     canvas.drawCircle(
       center,
       rMax * 0.62,

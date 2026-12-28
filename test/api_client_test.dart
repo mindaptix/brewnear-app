@@ -82,4 +82,38 @@ void main() {
     expect((result['people'] as List).first['id'], 'near');
     expect(result['radiusMeters'], 10);
   });
+
+  test(
+    'loads and sends chat messages through the matching API routes',
+    () async {
+      final requests = <http.Request>[];
+      final client = ApiClient(
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.method == 'POST') {
+            return http.Response(
+              '{"message":{"id":"msg-1","f":"me","x":"Hello","t":"10:30 AM"}}',
+              201,
+            );
+          }
+          return http.Response('{"messages":[]}', 200);
+        }),
+        token: 'chat-token',
+      );
+
+      await client.getMessages('person-1');
+      final sent = await client.sendMessage('person-1', 'Hello');
+
+      expect(
+        requests.map((request) => '${request.method} ${request.url.path}'),
+        [
+          'GET /api/chats/person-1/messages',
+          'POST /api/chats/person-1/messages',
+        ],
+      );
+      expect(requests.last.headers['authorization'], 'Bearer chat-token');
+      expect(requests.last.body, '{"text":"Hello"}');
+      expect((sent['message'] as Map<String, dynamic>)['id'], 'msg-1');
+    },
+  );
 }

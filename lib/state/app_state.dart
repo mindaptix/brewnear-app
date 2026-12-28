@@ -62,6 +62,7 @@ class AppState {
 
   // Chat & Inbox
   final Map<String, List<ChatMessage>> chat;
+  final Map<String, ChatMessage> chatPreviews;
   final Map<String, bool> unread;
   final String? activeChatPersonId;
   final bool isTyping;
@@ -114,6 +115,7 @@ class AppState {
     this.comments = const {},
     this.joined = const {},
     Map<String, List<ChatMessage>>? chat,
+    this.chatPreviews = const {},
     this.unread = const {},
     this.activeChatPersonId,
     this.isTyping = false,
@@ -172,6 +174,7 @@ class AppState {
     Map<String, List<CommentItem>>? comments,
     Map<String, bool>? joined,
     Map<String, List<ChatMessage>>? chat,
+    Map<String, ChatMessage>? chatPreviews,
     Map<String, bool>? unread,
     Object? activeChatPersonId = _unset,
     bool? isTyping,
@@ -220,6 +223,7 @@ class AppState {
       comments: comments ?? this.comments,
       joined: joined ?? this.joined,
       chat: chat ?? this.chat,
+      chatPreviews: chatPreviews ?? this.chatPreviews,
       unread: unread ?? this.unread,
       activeChatPersonId: identical(activeChatPersonId, _unset)
           ? this.activeChatPersonId
@@ -369,6 +373,14 @@ class AppNotifier extends Notifier<AppState> {
                   ),
                 )
               : null,
+          chatPreviews: data['chatPreviews'] is Map
+              ? (data['chatPreviews'] as Map).map(
+                  (k, v) => MapEntry(
+                    k as String,
+                    ChatMessage.fromJson(Map<String, dynamic>.from(v as Map)),
+                  ),
+                )
+              : null,
         );
       }
     } catch (_) {
@@ -407,9 +419,14 @@ class AppNotifier extends Notifier<AppState> {
       _liveChat.connect(
         token: savedToken,
         onMessage: _onLiveMessage,
+        onRequestChanged: () => unawaited(_syncFromBackend()),
         onReconnect: () {
           final personId = state.activeChatPersonId;
-          if (personId != null) unawaited(_loadChat(personId));
+          if (personId != null) {
+            unawaited(_loadChat(personId).then((_) => _refreshChatThreads()));
+          } else {
+            unawaited(_refreshChatThreads());
+          }
         },
       );
       if (_disposed) return;
@@ -523,10 +540,17 @@ class AppNotifier extends Notifier<AppState> {
           .toList();
       setLivePeople(people);
       final unread = <String, bool>{};
+      final chatPreviews = <String, ChatMessage>{};
       for (final raw in (chatsData['threads'] as List? ?? const [])) {
         final thread = raw as Map<String, dynamic>;
         if (thread['unread'] == true) {
           unread[thread['personId'] as String] = true;
+        }
+        final lastMessage = thread['lastMessage'];
+        if (lastMessage is Map<String, dynamic>) {
+          chatPreviews[thread['personId'] as String] = ChatMessage.fromJson(
+            lastMessage,
+          );
         }
       }
 
@@ -546,13 +570,14 @@ class AppNotifier extends Notifier<AppState> {
         nearbyPeople: people,
         communities: communities,
         unread: unread,
+        chatPreviews: chatPreviews,
         liked: nextLiked,
         joined: nextJoined,
       );
       _save();
     } catch (error) {
-      _backendOnline = false;
       if (error is ApiException && error.statusCode == 401 && !_disposed) {
+        _backendOnline = false;
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove(_tokenKey);
         await prefs.remove(_storageKey);
@@ -560,6 +585,10 @@ class AppNotifier extends Notifier<AppState> {
         _liveChat.disconnect();
         clearLivePeople();
         state = AppState(route: AppRoute.signIn);
+      } else {
+        // One failed endpoint or a short network interruption does not make a
+        // saved session unusable. Let individual actions retry their APIs.
+        _backendOnline = _api.token?.isNotEmpty == true;
       }
     }
   }
@@ -592,6 +621,9 @@ class AppNotifier extends Notifier<AppState> {
         ),
         'chat': state.chat.map(
           (k, v) => MapEntry(k, v.map((m) => m.toJson()).toList()),
+        ),
+        'chatPreviews': state.chatPreviews.map(
+          (k, v) => MapEntry(k, v.toJson()),
         ),
       };
       await prefs.setString(_storageKey, jsonEncode(payload));
@@ -1315,7 +1347,9 @@ class AppNotifier extends Notifier<AppState> {
     if (personId is! String || raw is! Map) return;
     final message = ChatMessage.fromJson(Map<String, dynamic>.from(raw));
     final messages = [...(state.chat[personId] ?? const <ChatMessage>[])];
-    messages.add(message);
+    if (message.id == null || !messages.any((m) => m.id == message.id)) {
+      messages.add(message);
+    }
     final unread = {...state.unread};
     if (state.activeChatPersonId == personId) {
       unawaited(_loadChat(personId));
@@ -1324,6 +1358,7 @@ class AppNotifier extends Notifier<AppState> {
     }
     state = state.copyWith(
       chat: {...state.chat, personId: messages},
+      chatPreviews: {...state.chatPreviews, personId: message},
       unread: unread,
     );
     _save();
@@ -1336,7 +1371,42 @@ class AppNotifier extends Notifier<AppState> {
       final msgs = (res['messages'] as List? ?? const [])
           .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
           .toList();
+      final ids = msgs.map((message) => message.id).toSet();
+      for (final existing in state.chat[personId] ?? const <ChatMessage>[]) {
+        if (existing.id != null && !ids.contains(existing.id)) {
+          msgs.add(existing);
+        }
+      }
       state = state.copyWith(chat: {...state.chat, personId: msgs});
+      if (msgs.isNotEmpty) {
+        state = state.copyWith(
+          chatPreviews: {...state.chatPreviews, personId: msgs.last},
+        );
+      }
+      _save();
+    } catch (_) {}
+  }
+
+  Future<void> _refreshChatThreads() async {
+    try {
+      final data = await _api.getChats();
+      if (_disposed) return;
+      final unread = <String, bool>{};
+      final chatPreviews = <String, ChatMessage>{};
+      for (final raw in data['threads'] as List? ?? const []) {
+        final thread = raw as Map<String, dynamic>;
+        if (thread['unread'] == true &&
+            thread['personId'] != state.activeChatPersonId) {
+          unread[thread['personId'] as String] = true;
+        }
+        final lastMessage = thread['lastMessage'];
+        if (lastMessage is Map<String, dynamic>) {
+          chatPreviews[thread['personId'] as String] = ChatMessage.fromJson(
+            lastMessage,
+          );
+        }
+      }
+      state = state.copyWith(unread: unread, chatPreviews: chatPreviews);
       _save();
     } catch (_) {}
   }
@@ -1346,23 +1416,36 @@ class AppNotifier extends Notifier<AppState> {
     state = state.copyWith(activeChatPersonId: null);
   }
 
-  void sendChatMessage(String personId, String text) {
+  Future<bool> sendChatMessage(String personId, String text) async {
     final clean = text.trim();
-    if (clean.isEmpty) return;
+    if (clean.isEmpty) return false;
+    if (!_backendOnline) {
+      showToast('Connect to send a message');
+      return false;
+    }
     HapticFeedback.selectionClick();
-    final currentMsgs = [...(state.chat[personId] ?? <ChatMessage>[])];
-    currentMsgs.add(ChatMessage(f: 'me', x: clean, t: nowTimeFormatted()));
-    state = state.copyWith(
-      chat: {...state.chat, personId: currentMsgs},
-      isTyping: false,
-    );
-    if (_backendOnline) {
-      unawaited(
-        _api.sendMessage(personId, clean).catchError((_) {
-          showToast('Message could not be sent');
-          return <String, dynamic>{};
-        }),
+    try {
+      final response = await _api.sendMessage(personId, clean);
+      if (_disposed) return false;
+      final raw = response['message'];
+      if (raw is! Map<String, dynamic>) {
+        throw const FormatException('Missing saved message');
+      }
+      final message = ChatMessage.fromJson(raw);
+      final currentMsgs = [...(state.chat[personId] ?? const <ChatMessage>[])];
+      if (message.id == null || !currentMsgs.any((m) => m.id == message.id)) {
+        currentMsgs.add(message);
+      }
+      state = state.copyWith(
+        chat: {...state.chat, personId: currentMsgs},
+        chatPreviews: {...state.chatPreviews, personId: message},
+        isTyping: false,
       );
+      _save();
+      return true;
+    } catch (_) {
+      if (!_disposed) showToast('Message could not be sent');
+      return false;
     }
   }
 

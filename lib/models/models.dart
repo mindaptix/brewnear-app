@@ -252,15 +252,27 @@ class PostItem {
 }
 
 class ChatMessage {
+  final String? id;
   final String f; // 'me' or 'them'
   final String x;
   final String t;
 
-  const ChatMessage({required this.f, required this.x, required this.t});
+  const ChatMessage({
+    this.id,
+    required this.f,
+    required this.x,
+    required this.t,
+  });
 
-  Map<String, dynamic> toJson() => {'f': f, 'x': x, 't': t};
+  Map<String, dynamic> toJson() => {
+    if (id != null) 'id': id,
+    'f': f,
+    'x': x,
+    't': t,
+  };
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
+    id: j['id'] as String?,
     f: j['f'] as String,
     x: j['x'] as String,
     t: j['t'] as String,

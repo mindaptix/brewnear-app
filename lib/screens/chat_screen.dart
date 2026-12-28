@@ -24,6 +24,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final TextEditingController _ctrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
   late final AppNotifier _notifier;
+  bool _sending = false;
 
   static const _quickReplies = ['On my way', 'Running 5 min late', 'Which café?', 'See you there'];
 
@@ -56,11 +57,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.dispose();
   }
 
-  void _send([String? override]) {
+  Future<void> _send([String? override]) async {
     final text = (override ?? _ctrl.text).trim();
-    if (text.isEmpty) return;
-    if (override == null) _ctrl.clear();
-    ref.read(appProvider.notifier).sendChatMessage(widget.person.id, text);
+    if (text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      final sent = await _notifier.sendChatMessage(widget.person.id, text);
+      if (sent && mounted && override == null && _ctrl.text.trim() == text) {
+        _ctrl.clear();
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   void _showRescheduleSheet() {
@@ -187,8 +195,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               children: [
                                 Text(p.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                                 Text(
-                                  '● Online · ${formatDist(p.dist)} away',
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.ok),
+                                  'Coffee chat · ${formatDist(p.dist)} away',
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.muted),
                                 ),
                               ],
                             ),
@@ -272,7 +280,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ...List.generate(ms.length, (i) {
                     final m = ms[i];
                     final isMe = m.f == 'me';
-                    final doubleTick = i < ms.length - 1 || !state.isTyping;
                     return Align(
                       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
                       child: Container(
@@ -302,7 +309,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              '${m.t}${isMe ? (doubleTick ? '  ✓✓' : '  ✓') : ''}',
+                              m.t,
                               style: TextStyle(
                                 fontSize: 10.5,
                                 color: (isMe ? Colors.white : AppColors.ink).withValues(alpha: 0.55),
@@ -403,12 +410,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ),
                   const SizedBox(width: 8),
                   GestureDetector(
-                    onTap: () => _send(),
+                    onTap: _sending ? null : () => _send(),
                     child: Container(
                       width: 46,
                       height: 46,
                       decoration: const BoxDecoration(color: AppColors.brand, shape: BoxShape.circle),
-                      child: const Icon(Icons.send_rounded, color: Colors.white, size: 19),
+                      child: _sending
+                          ? const Padding(
+                              padding: EdgeInsets.all(13),
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.send_rounded, color: Colors.white, size: 19),
                     ),
                   ),
                 ],

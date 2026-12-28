@@ -10,6 +10,7 @@ class LiveChatService {
   void connect({
     required String token,
     required void Function(Map<String, dynamic>) onMessage,
+    required void Function() onRequestChanged,
     required void Function() onReconnect,
   }) {
     if (_token == token && _socket != null) return;
@@ -28,6 +29,8 @@ class LiveChatService {
     socket.on('message:new', (data) {
       if (data is Map) onMessage(Map<String, dynamic>.from(data));
     });
+    socket.on('request:received', (_) => onRequestChanged());
+    socket.on('request:accepted', (_) => onRequestChanged());
     socket.onConnect((_) => onReconnect());
     socket.connect();
   }

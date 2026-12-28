@@ -52,7 +52,7 @@ class InboxScreen extends ConsumerWidget {
                   final p = personById(id);
                   if (p == null) return const SizedBox.shrink();
                   final ms = state.chat[id] ?? [];
-                  final last = ms.isNotEmpty ? ms.last : null;
+                  final last = ms.isNotEmpty ? ms.last : state.chatPreviews[id];
                   final isUnread = state.unread[id] == true;
 
                   return GestureDetector(
